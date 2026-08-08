@@ -115,17 +115,17 @@ Line and column on everything, including runtime `error` calls. Terser than GHC,
 
 ## Status
 
-Confirmed working on the iPad (sieve — the deepest-recursion problem — runs there), which
-settles the memory question that made this risky.
+**Working end-to-end on the iPad, in Airplane Mode, from the Home Screen icon.** That closes
+both risks that made this project uncertain: peak memory (MicroHs holds up on-device, including
+the deepest-recursion problem, the sieve) and offline caching.
 
-Still open, in rough priority order:
+Remaining work is UX:
 
-1. **Offline has not been exercised end-to-end.** Service workers need a secure context, so the
-   plain-http LAN URL can't cache. Host `web/` over https and do the Airplane Mode check before
-   relying on it for a flight.
-2. **A real editor.** The textarea plus symbol strip is serviceable but has no auto-indent,
+1. **A real editor.** The textarea plus symbol strip is serviceable but has no auto-indent,
    bracket matching or syntax highlighting. CodeMirror 6 works on iPadOS and would need
-   self-hosting to stay offline.
+   self-hosting to stay offline — note there is no build step in this project today.
+2. **Lessons / narrative navigation** — teach a concept before dropping the learner into the
+   exercise, rather than presenting a flat problem picker.
 3. If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
    (the stock bundle also carries a `canvhs` graphics package), since the `-C` cache is broken.
 
