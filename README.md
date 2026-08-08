@@ -6,7 +6,8 @@ iPad with the radio off. Real type-checking, real test failures, no server.
 **→ [Open the app](https://mkiffer.github.io/haskell-practice/)** (add to Home Screen for offline use)
 
 26 problems, 129 tests. The compiler is [MicroHs](https://github.com/augustss/MicroHs) built to
-WebAssembly; the whole thing is 1.9 MB.
+WebAssembly and the editor is [CodeMirror 6](https://codemirror.net/); both are self-hosted,
+2.2 MB all in.
 
 See [spike/README.md](spike/README.md) for how it works, the measured timings, and the
 non-obvious things that had to be worked around to get a Haskell compiler running in a browser.

@@ -1,10 +1,11 @@
 // Precaches everything up front so the app works with the radio off.
 // addAll() rejects atomically if any entry 404s, which silently leaves the app with no
 // offline cache at all — keep this list in sync with the files that actually exist.
-const CACHE = 'hs-practice-v2';
+const CACHE = 'hs-practice-v3';
 const ASSETS = [
   './', './index.html', './problems.js', './runner.html',
-  './vendor/mhs-embed.js', './vendor/mhs-embed.wasm', './manifest.webmanifest',
+  './vendor/mhs-embed.js', './vendor/mhs-embed.wasm', './vendor/editor.js',
+  './manifest.webmanifest',
 ];
 
 self.addEventListener('install', (e) => {

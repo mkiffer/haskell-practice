@@ -11,6 +11,8 @@
   :root {
     --bg: #0f1115; --panel: #171a21; --line: #262b36; --ink: #e6e9ef;
     --dim: #8b93a5; --pass: #3ecf8e; --fail: #ff6b6b; --accent: #b07cff;
+    /* Syntax colours; vendor/editor.js reads these so the palette stays defined here. */
+    --type: #7cc7ff; --num: #ffb86c; --op: #c3cbdb;
     font-size: 16px; /* never below 16px: iOS zooms the page on focus otherwise */
   }
   * { box-sizing: border-box; }
@@ -41,12 +43,16 @@
   /* Symbol row: iPadOS buries \ | $ -> behind several keyboard taps. */
   .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
   .syms button { padding: .35rem .6rem; font-family: ui-monospace, Menlo, monospace; min-width: 2.2rem; }
+  /* The fallback editor, used when vendor/editor.js is missing or fails to load. */
   textarea {
     width: 100%; min-height: 15rem; padding: .75rem; color: var(--ink);
     background: var(--panel); border: 1px solid var(--line); border-radius: .6rem;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .95rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1rem;
     line-height: 1.45; resize: vertical; tab-size: 2;
   }
+  /* CodeMirror sizes itself; cap it so a long solution doesn't push Run off-screen. */
+  #editor .cm-editor { max-height: 60vh; }
+  #editor .cm-scroller { overflow: auto; }
   #results { display: grid; gap: .35rem; }
   .t { display: flex; gap: .55rem; padding: .5rem .65rem; border-radius: .45rem;
        background: var(--panel); border-left: 3px solid var(--line); font-size: .9rem; }
@@ -79,6 +85,7 @@
 <main>
   <p class="blurb" id="blurb"></p>
   <div class="syms" id="syms"></div>
+  <div id="editor" hidden></div>
   <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
             autocomplete="off" translate="no"></textarea>
   <div id="status">Ready.</div>
@@ -87,6 +94,9 @@
 </main>
 
 <script src="./problems.js"></script>
+<!-- CodeMirror 6, bundled and self-hosted (see ../editor-src). Optional by design: if it
+     fails to load, the inline script below falls back to the plain textarea. -->
+<script src="./vendor/editor.js" onerror="window.EDITOR_FAILED = true"></script>
 <script>
 // Bump when runner.html changes, so the HTTP cache can't serve a stale runner.
 const APP_VERSION = '6';
@@ -98,6 +108,42 @@ const picker = $('picker'), code = $('code'), results = $('results'),
 const RUN_TIMEOUT_MS = (Number(new URLSearchParams(location.search).get('timeout')) || 60) * 1000;
 const storageKey = (slug) => 'hs-practice:' + slug;
 let current = PROBLEMS[0];
+
+// --- editor ------------------------------------------------------------------
+// CodeMirror when vendor/editor.js loaded, the original textarea when it didn't. Both expose
+// the same handful of methods, so nothing below here has to know which one is in use — and a
+// missing or broken bundle costs syntax highlighting, not the ability to practise on a plane.
+const persist = () => localStorage.setItem(storageKey(current.slug), editor.getValue());
+
+function textareaEditor() {
+  code.addEventListener('input', persist);
+  return {
+    getValue: () => code.value,
+    setValue: (text) => { code.value = text; },
+    insert(text) {
+      const { selectionStart: a, selectionEnd: z } = code;
+      code.setRangeText(text, a, z, 'end');
+      code.focus();
+      persist();
+    },
+    focus: () => code.focus(),
+    showErrorLines: () => {}, // no cheap way to mark a line in a textarea
+  };
+}
+
+let editor;
+try {
+  if (window.EDITOR_FAILED || !window.HsEditor) throw new Error('editor bundle unavailable');
+  editor = window.HsEditor.create($('editor'), { onChange: persist });
+  code.hidden = true;
+  $('editor').hidden = false;
+} catch (e) {
+  // Anything at all going wrong here costs syntax highlighting, never the session.
+  $('editor').replaceChildren();
+  $('editor').hidden = true;
+  code.hidden = false;
+  editor = textareaEditor();
+}
 
 // Group the dropdown by tier so the list stays navigable as the set grows.
 let currentGroup = null;
@@ -114,7 +160,7 @@ PROBLEMS.forEach((p, i) => {
 function load(problem) {
   current = problem;
   $('blurb').textContent = problem.blurb;
-  code.value = localStorage.getItem(storageKey(problem.slug)) ?? problem.stub;
+  editor.setValue(localStorage.getItem(storageKey(problem.slug)) ?? problem.stub);
   results.innerHTML = '';
   diag.hidden = true;
   status.textContent = 'Ready.';
@@ -141,7 +187,6 @@ function markSolved(slug) {
   localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
   refreshSolvedMarks();
 }
-code.addEventListener('input', () => localStorage.setItem(storageKey(current.slug), code.value));
 
 // --- iPad symbol toolbar -----------------------------------------------------
 for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "'", '<>', '>>=', 'Tab']) {
@@ -149,20 +194,28 @@ for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "
   b.textContent = s;
   b.onmousedown = b.ontouchstart = (e) => {
     e.preventDefault(); // keep the keyboard up and the caret where it is
-    const ins = s === 'Tab' ? '  ' : s;
-    const { selectionStart: a, selectionEnd: z } = code;
-    code.setRangeText(ins, a, z, 'end');
-    code.focus();
-    localStorage.setItem(storageKey(current.slug), code.value);
+    editor.insert(s === 'Tab' ? '  ' : s);
   };
   $('syms').append(b);
 }
 
 // --- test runner -------------------------------------------------------------
+// mhs points at the offending line two different ways:
+//   "./Solution.hs": line 4, col 16: …   compile error
+//   "./Solution.hs",4:12: …              runtime error from an `error` call
+// Only Solution.hs is worth marking: Spec.hs is hidden from the learner, so its line
+// numbers refer to code they cannot see.
+const SOLUTION_LINE = /"[^"]*Solution\.hs"(?:\s*:\s*line\s+(\d+)|\s*,\s*(\d+)\s*:)/g;
+const errorLines = (text) => [...text.matchAll(SOLUTION_LINE)].map((m) => Number(m[1] ?? m[2]));
+
 function runTests() {
   const spec = buildSpec(current);
+  // Snapshot the code up front so edits made while the compiler runs can't change this run.
+  // Not named `source`: the message handler below destructures the event's own `source`.
+  const solution = editor.getValue();
   results.innerHTML = '';
   diag.hidden = true; diag.textContent = '';
+  editor.showErrorLines([]);
   status.textContent = 'Starting compiler…';
   runBtn.disabled = true;
 
@@ -183,7 +236,11 @@ function runTests() {
     runBtn.disabled = false;
     const secs = ((performance.now() - started) / 1000).toFixed(1);
     status.textContent = `${note} · ${secs}s`;
-    if (noise.length) { diag.hidden = false; diag.textContent = noise.join('\n'); }
+    if (noise.length) {
+      const text = noise.join('\n');
+      diag.hidden = false; diag.textContent = text;
+      editor.showErrorLines(errorLines(text));
+    }
   };
 
   const timer = setTimeout(() => finish('Timed out — infinite loop?'), RUN_TIMEOUT_MS);
@@ -213,7 +270,7 @@ function runTests() {
     if (data.type === 'ready') {
       status.textContent = 'Compiling…';
       return frame.contentWindow.postMessage(
-        { files: { 'Solution.hs': code.value, 'Spec.hs': spec }, args: ['-r', '-i/work', 'Spec'] }, '*');
+        { files: { 'Solution.hs': solution, 'Spec.hs': spec }, args: ['-r', '-i/work', 'Spec'] }, '*');
     }
     if (data.type === 'fatal') { noise.push(data.message); return finish('Runner failed'); }
     if (data.type !== 'line') return;

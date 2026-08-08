@@ -39,6 +39,8 @@ mode is synchronous, gives clean stdout, and needs no terminal emulator.
 | `web/` | The actual spike — open this on the iPad |
 | `web/runner.html` | Sandbox for one run: fresh JS context + wasm, removed to kill runaway code |
 | `web/problems.js` | Problems as data (stub + `[name, expr, expected]` tests) → generated `Spec.hs` |
+| `web/vendor/editor.js` | Generated. CodeMirror 6 + the Haskell setup, built from `editor-src/` |
+| `editor-src/` | Source and build for that bundle. Not needed to run or deploy the app |
 | `mhs-node.js` | Same runner under Node, for a fast CLI feedback loop |
 | `verify-problems.js` | Runs every problem against a reference solution — must be green before shipping |
 | `references.js` | The reference solutions. Test-only; never shipped to the app |
@@ -57,6 +59,40 @@ importantly, non-terminating test expressions — that is how the original sieve
 (`take 5 (filter even primes)`, which hangs forever) was caught.
 
 Serving `web/` locally: `python3 -m http.server 8791 --directory web`
+
+## The editor
+
+CodeMirror 6, self-hosted. Syntax highlighting, line numbers, bracket matching, undo, and
+Enter that keeps the current indentation — plus one unit more after a line ending in `=`,
+`do`, `where`, `of`, `let`, `then`, `else` or `->`. That is not the offside rule, just the
+common case; it is a starting column, and you can always fix it up.
+
+When a run fails, the line mhs names is highlighted in the editor, and the highlight clears
+on your next keystroke. Only `Solution.hs` positions are marked — `Spec.hs` is hidden from
+the learner, so its line numbers point at code they cannot see.
+
+Two decisions worth keeping:
+
+- **`'` does not auto-close**, though `(`, `[`, `{` and `"` do. In Haskell `'` is an
+  identifier character, and auto-closing it makes `xs'` — the most idiomatic name in the
+  language — a fight with the editor.
+- **The `<textarea>` is still there.** If `vendor/editor.js` is missing or fails to load, the
+  app silently falls back to it. Losing syntax highlighting on a plane is a nuisance; losing
+  the ability to type is the end of the session. `browser-test.mjs` covers that path.
+
+The app itself still has no build step — `web/vendor/editor.js` is committed, so deploying is
+still "copy `web/` somewhere static". Rebuilding it is only needed if you change the editor:
+
+```bash
+cd editor-src
+npm ci --omit=dev && npm run build     # regenerates ../web/vendor/editor.js
+
+npm ci && npx playwright install chromium
+npm run test:browser                   # 21 checks in a real browser, incl. two real compiles
+```
+
+The bundle costs 304 KB next to the compiler's 1.9 MB, so the offline precache grows by about
+16%. Startup is unaffected: it is a `<script>` parse, not another wasm instantiation.
 
 ## Measured (M-series Mac)
 
@@ -119,14 +155,11 @@ Line and column on everything, including runtime `error` calls. Terser than GHC,
 both risks that made this project uncertain: peak memory (MicroHs holds up on-device, including
 the deepest-recursion problem, the sieve) and offline caching.
 
-Remaining work is UX:
+Remaining work is UX. **A real editor** is now done — see "The editor" above. What is left:
 
-1. **A real editor.** The textarea plus symbol strip is serviceable but has no auto-indent,
-   bracket matching or syntax highlighting. CodeMirror 6 works on iPadOS and would need
-   self-hosting to stay offline — note there is no build step in this project today.
-2. **Lessons / narrative navigation** — teach a concept before dropping the learner into the
+1. **Lessons / narrative navigation** — teach a concept before dropping the learner into the
    exercise, rather than presenting a flat problem picker.
-3. If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
+2. If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
    (the stock bundle also carries a `canvhs` graphics package), since the `-C` cache is broken.
 
 ## Try it on the iPad
