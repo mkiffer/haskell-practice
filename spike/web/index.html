@@ -25,7 +25,8 @@
     border-bottom: 1px solid var(--line); background: var(--panel);
     position: sticky; top: 0; z-index: 10;
   }
-  h1 { font-size: 1rem; margin: 0; font-weight: 600; letter-spacing: .01em; }
+  h1 { font-size: 1rem; margin: 0; font-weight: 600; letter-spacing: .01em;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   select, button {
     font: inherit; color: var(--ink); background: #222733;
     border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .7rem;
@@ -36,15 +37,63 @@
     padding: .45rem 1.1rem; margin-left: auto;
   }
   #run:disabled { opacity: .5; }
-  main { padding: .9rem; display: grid; gap: .9rem; max-width: 60rem; margin: 0 auto; }
+  #back { flex: none; }
+  main { padding: .9rem; display: grid; gap: .9rem; max-width: 72rem; margin: 0 auto; }
+  #path-view, #work-grid:not(.two-pane) { max-width: 60rem; width: 100%; margin: 0 auto; }
   .blurb { color: var(--dim); font-size: .9rem; margin: 0; }
+  #progress { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* --- path view ----------------------------------------------------------- */
+  #path-view { display: grid; gap: .9rem; }
+  .intro { color: var(--dim); font-size: .9rem; margin: 0 0 .2rem; }
+  .lesson {
+    background: var(--panel); border: 1px solid var(--line); border-radius: .7rem;
+    padding: .8rem .9rem; display: grid; gap: .55rem;
+  }
+  .lesson.done { border-color: #2c4c3e; }
+  .lesson-head { display: flex; gap: .6rem; align-items: baseline; }
+  .lesson-head h2 { font-size: .98rem; margin: 0; font-weight: 620; }
+  .lesson-num { color: var(--dim); font-variant-numeric: tabular-nums; font-size: .85rem; }
+  .lesson-count { margin-left: auto; color: var(--dim); font-size: .8rem;
+                  font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chips button { font-size: .85rem; padding: .3rem .6rem; }
+  .chips button.solved { border-color: #2c4c3e; color: var(--pass); }
+  .chips button.start { background: #2a2440; border-color: #43356b; color: #d9c8ff; }
+
+  /* --- prose --------------------------------------------------------------- */
+  #prose-pane { display: grid; gap: .6rem; align-content: start; }
+  .prose-head { display: flex; align-items: center; gap: .6rem; }
+  .prose-head span { color: var(--dim); font-size: .8rem; text-transform: uppercase;
+                     letter-spacing: .06em; }
+  .prose-head button { margin-left: auto; font-size: .8rem; padding: .25rem .55rem; }
+  .blocks { display: grid; gap: .7rem; }
+  .blocks p { margin: 0; }
+  .blocks .frag, pre.sample {
+    white-space: pre-wrap; word-break: break-word; margin: 0;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem; line-height: 1.5;
+    background: #12151c; border: 1px solid var(--line); border-radius: .5rem; padding: .6rem .7rem;
+  }
+  pre.sample { border-left: 3px solid var(--accent); }
+  .blocks .tip {
+    margin: 0; font-size: .88rem; color: #d8cdf2;
+    background: #1c1830; border: 1px solid #372b57; border-left: 3px solid var(--accent);
+    border-radius: .5rem; padding: .6rem .7rem;
+  }
+  .aside {
+    background: #16202a; border: 1px solid #26394a; border-left: 3px solid #5aa9e6;
+    border-radius: .5rem; padding: .6rem .7rem; display: grid; gap: .5rem; font-size: .92rem;
+  }
+
+  /* --- editor -------------------------------------------------------------- */
+  #editor-pane { display: grid; gap: .7rem; align-content: start; min-width: 0; }
   /* Symbol row: iPadOS buries \ | $ -> behind several keyboard taps. */
   .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
   .syms button { padding: .35rem .6rem; font-family: ui-monospace, Menlo, monospace; min-width: 2.2rem; }
   textarea {
     width: 100%; min-height: 15rem; padding: .75rem; color: var(--ink);
     background: var(--panel); border: 1px solid var(--line); border-radius: .6rem;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .95rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1rem;
     line-height: 1.45; resize: vertical; tab-size: 2;
   }
   #results { display: grid; gap: .35rem; }
@@ -59,34 +108,75 @@
     font-family: ui-monospace, Menlo, monospace; font-size: .8rem; margin: 0;
   }
   #status { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
-  #progress { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* --- step navigation ----------------------------------------------------- */
+  #work-grid { display: grid; gap: .9rem; }
+  .nav { display: flex; align-items: center; gap: .7rem; padding-top: .3rem;
+         max-width: 60rem; width: 100%; margin: 0 auto; }
+  #stepcount { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; }
+  #continue { margin-left: auto; background: var(--accent); color: #14121a; border: none;
+              font-weight: 650; padding: .5rem 1.2rem; }
+  #prev:disabled { opacity: .4; }
+  details summary { cursor: pointer; color: var(--dim); font-size: .9rem; }
+  #picker { margin-top: .6rem; width: 100%; }
+
+  /* Two panes only when there is genuinely room — an exercise on a landscape iPad. */
+  @media (min-width: 60rem) {
+    #work-grid.two-pane { grid-template-columns: minmax(17rem, 22rem) 1fr; align-items: start; }
+  }
   /* The header gets tight on a narrow iPad split view; let it wrap rather than overflow. */
   @media (max-width: 34rem) {
     header { flex-wrap: wrap; }
-    #picker { flex: 1 1 60%; min-width: 0; }
     #run { margin-left: 0; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>Haskell Practice</h1>
-  <select id="picker" aria-label="Problem"></select>
+  <button id="back" hidden>‹ Path</button>
+  <h1 id="title">Haskell Practice</h1>
   <span id="progress"></span>
-  <button id="run">Run tests</button>
+  <button id="run" hidden>Run tests</button>
 </header>
 
 <main>
-  <p class="blurb" id="blurb"></p>
-  <div class="syms" id="syms"></div>
-  <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
-            autocomplete="off" translate="no"></textarea>
-  <div id="status">Ready.</div>
-  <div id="results"></div>
-  <pre class="diag" id="diag" hidden></pre>
+  <section id="path-view">
+    <p class="intro">Work through the path in order, or jump straight to any exercise.</p>
+    <div id="lessons"></div>
+    <details id="all-problems">
+      <summary>All problems</summary>
+      <select id="picker" aria-label="Problem"></select>
+    </details>
+  </section>
+
+  <section id="work-view" hidden>
+    <div id="work-grid">
+      <div id="prose-pane">
+        <div class="prose-head" id="prose-head" hidden>
+          <span id="prose-label">Brief</span>
+          <button id="prose-toggle">Hide</button>
+        </div>
+        <div id="prose"></div>
+      </div>
+      <div id="editor-pane" hidden>
+        <div class="syms" id="syms"></div>
+        <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
+                  autocomplete="off" translate="no"></textarea>
+        <div id="status">Ready.</div>
+        <div id="results"></div>
+        <pre class="diag" id="diag" hidden></pre>
+      </div>
+    </div>
+    <div class="nav">
+      <button id="prev">Previous</button>
+      <span id="stepcount"></span>
+      <button id="continue">Continue</button>
+    </div>
+  </section>
 </main>
 
 <script src="./problems.js"></script>
+<script src="./lessons.js"></script>
 <script>
 // Bump when runner.html changes, so the HTTP cache can't serve a stale runner.
 const APP_VERSION = '6';
@@ -98,6 +188,17 @@ const picker = $('picker'), code = $('code'), results = $('results'),
 const RUN_TIMEOUT_MS = (Number(new URLSearchParams(location.search).get('timeout')) || 60) * 1000;
 const storageKey = (slug) => 'hs-practice:' + slug;
 let current = PROBLEMS[0];
+
+const SPINE = flattenSpine();
+const PROBLEM_BY_SLUG = new Map(PROBLEMS.map((p) => [p.slug, p]));
+// Every problem sits somewhere on the spine, so the flat picker and the path can share one
+// navigation path rather than growing a second "just this problem" mode.
+const SPINE_INDEX_BY_SLUG = new Map();
+SPINE.forEach((entry, i) => {
+  if (entry.step.kind === 'exercise') SPINE_INDEX_BY_SLUG.set(entry.step.slug, i);
+});
+
+let cursor = 0;
 
 // Group the dropdown by tier so the list stays navigable as the set grows.
 let currentGroup = null;
@@ -113,13 +214,12 @@ PROBLEMS.forEach((p, i) => {
 
 function load(problem) {
   current = problem;
-  $('blurb').textContent = problem.blurb;
   code.value = localStorage.getItem(storageKey(problem.slug)) ?? problem.stub;
   results.innerHTML = '';
   diag.hidden = true;
   status.textContent = 'Ready.';
 }
-picker.onchange = () => load(PROBLEMS[picker.value]);
+picker.onchange = () => goTo(SPINE_INDEX_BY_SLUG.get(PROBLEMS[picker.value].slug));
 
 // --- solved tracking ---------------------------------------------------------
 const SOLVED_KEY = 'hs-practice:solved';
@@ -132,6 +232,7 @@ function refreshSolvedMarks() {
     opt.textContent = (solved.has(p.slug) ? '✓ ' : '') + p.title;
   }
   $('progress').textContent = `${solved.size} / ${PROBLEMS.length} solved`;
+  renderPath();
 }
 
 function markSolved(slug) {
@@ -143,20 +244,169 @@ function markSolved(slug) {
 }
 code.addEventListener('input', () => localStorage.setItem(storageKey(current.slug), code.value));
 
-// --- iPad symbol toolbar -----------------------------------------------------
-for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "'", '<>', '>>=', 'Tab']) {
-  const b = document.createElement('button');
-  b.textContent = s;
-  b.onmousedown = b.ontouchstart = (e) => {
-    e.preventDefault(); // keep the keyboard up and the caret where it is
-    const ins = s === 'Tab' ? '  ' : s;
-    const { selectionStart: a, selectionEnd: z } = code;
-    code.setRangeText(ins, a, z, 'end');
-    code.focus();
-    localStorage.setItem(storageKey(current.slug), code.value);
-  };
-  $('syms').append(b);
+// --- prose rendering ---------------------------------------------------------
+// Blocks are built as DOM nodes with textContent, so lesson prose can never inject markup.
+function renderBlocks(blocks, className = 'blocks') {
+  const wrap = document.createElement('div');
+  wrap.className = className;
+  for (const block of blocks || []) {
+    let el;
+    if ('p' in block) {
+      el = document.createElement('p');
+      el.textContent = block.p;
+    } else if ('tip' in block) {
+      el = document.createElement('p');
+      el.className = 'tip';
+      el.textContent = block.tip;
+    } else {
+      el = document.createElement('pre');
+      el.className = 'frag';
+      el.textContent = block.code;
+    }
+    wrap.append(el);
+  }
+  return wrap;
 }
+
+// --- path view ---------------------------------------------------------------
+function renderPath() {
+  const solved = readSolved();
+  const host = $('lessons');
+  host.innerHTML = '';
+
+  LESSONS.forEach((lesson, li) => {
+    const exercises = lesson.steps.filter((s) => s.kind === 'exercise');
+    const done = exercises.filter((s) => solved.has(s.slug)).length;
+
+    const card = document.createElement('section');
+    card.className = 'lesson' + (done === exercises.length ? ' done' : '');
+
+    const head = document.createElement('div');
+    head.className = 'lesson-head';
+    const num = document.createElement('span');
+    num.className = 'lesson-num';
+    num.textContent = li + 1;
+    const h2 = document.createElement('h2');
+    h2.textContent = lesson.title;
+    const count = document.createElement('span');
+    count.className = 'lesson-count';
+    count.textContent = `${done} / ${exercises.length}`;
+    head.append(num, h2, count);
+
+    const blurb = document.createElement('p');
+    blurb.className = 'blurb';
+    blurb.textContent = lesson.blurb;
+
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    const start = document.createElement('button');
+    start.className = 'start';
+    start.textContent = done ? 'Read again' : 'Start';
+    start.onclick = () => goTo(SPINE.findIndex((s) => s.lessonId === lesson.id));
+    chips.append(start);
+
+    for (const step of exercises) {
+      const problem = PROBLEM_BY_SLUG.get(step.slug);
+      const chip = document.createElement('button');
+      const isSolved = solved.has(step.slug);
+      if (isSolved) chip.className = 'solved';
+      chip.textContent = (isSolved ? '✓ ' : '') + problem.title;
+      chip.onclick = () => goTo(SPINE_INDEX_BY_SLUG.get(step.slug));
+      chips.append(chip);
+    }
+
+    card.append(head, blurb, chips);
+    host.append(card);
+  });
+}
+
+// --- work view ---------------------------------------------------------------
+const CURSOR_KEY = 'hs-practice:cursor';
+const COLLAPSED_KEY = 'hs-practice:prose-collapsed';
+const readCollapsed = () => { try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || []); } catch { return new Set(); } };
+
+function setCollapsed(key, collapsed) {
+  const set = readCollapsed();
+  if (collapsed) set.add(key); else set.delete(key);
+  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set]));
+}
+
+function applyCollapse(key) {
+  const collapsed = readCollapsed().has(key);
+  $('prose').hidden = collapsed;
+  $('prose-toggle').textContent = collapsed ? 'Show' : 'Hide';
+}
+
+function showPath() {
+  // Clearing the cursor keeps resume honest: a stored cursor means "you were mid-step", so
+  // finishing the path or tapping back returns you here on the next launch too.
+  localStorage.removeItem(CURSOR_KEY);
+  $('path-view').hidden = false;
+  $('work-view').hidden = true;
+  $('back').hidden = true;
+  runBtn.hidden = true;
+  $('title').textContent = 'Haskell Practice';
+  renderPath();
+}
+
+function goTo(index) {
+  if (index == null || index < 0 || index >= SPINE.length) return showPath();
+  cursor = index;
+  const entry = SPINE[cursor];
+  const { step, key, lessonTitle } = entry;
+  localStorage.setItem(CURSOR_KEY, key);
+
+  $('path-view').hidden = true;
+  $('work-view').hidden = false;
+  $('back').hidden = false;
+  $('title').textContent = lessonTitle;
+
+  const prose = $('prose');
+  prose.innerHTML = '';
+  const isExercise = step.kind === 'exercise';
+
+  if (isExercise) {
+    const problem = PROBLEM_BY_SLUG.get(step.slug);
+    load(problem);
+    $('title').textContent = problem.title;
+    prose.append(renderBlocks([{ p: problem.blurb }]));
+    if (step.aside) prose.append(renderBlocks(step.aside, 'aside'));
+    $('prose-head').hidden = false;
+    $('prose-label').textContent = 'Brief';
+    applyCollapse(key);
+  } else {
+    // Read and example steps are entirely prose, so there is nothing to collapse them into.
+    $('prose-head').hidden = true;
+    prose.hidden = false;
+    if (step.kind === 'example') {
+      const pre = document.createElement('pre');
+      pre.className = 'sample';
+      pre.textContent = step.code.trimEnd();
+      prose.append(pre);
+    }
+    prose.append(renderBlocks(step.blocks));
+  }
+
+  $('editor-pane').hidden = !isExercise;
+  runBtn.hidden = !isExercise;
+  $('work-grid').classList.toggle('two-pane', isExercise);
+
+  $('prev').disabled = cursor === 0;
+  $('stepcount').textContent = `${cursor + 1} / ${SPINE.length}`;
+  $('continue').textContent = cursor === SPINE.length - 1 ? 'Finish' : 'Continue';
+  window.scrollTo(0, 0);
+}
+
+$('back').onclick = showPath;
+$('prev').onclick = () => goTo(cursor - 1);
+// Always advances, even on an unsolved exercise — on a plane you want to skip a hard one
+// rather than be trapped by it. The path view is where unfinished work stays visible.
+$('continue').onclick = () => goTo(cursor + 1);
+$('prose-toggle').onclick = () => {
+  const key = SPINE[cursor].key;
+  setCollapsed(key, !$('prose').hidden);
+  applyCollapse(key);
+};
 
 // --- test runner -------------------------------------------------------------
 function runTests() {
@@ -249,8 +499,29 @@ function runTests() {
 
 const escapeHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 runBtn.onclick = runTests;
+
+// --- iPad symbol toolbar -----------------------------------------------------
+for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "'", '<>', '>>=', 'Tab']) {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.onmousedown = b.ontouchstart = (e) => {
+    e.preventDefault(); // keep the keyboard up and the caret where it is
+    const ins = s === 'Tab' ? '  ' : s;
+    const { selectionStart: a, selectionEnd: z } = code;
+    code.setRangeText(ins, a, z, 'end');
+    code.focus();
+    localStorage.setItem(storageKey(current.slug), code.value);
+  };
+  $('syms').append(b);
+}
+
+// --- start -------------------------------------------------------------------
 refreshSolvedMarks();
-load(PROBLEMS[0]);
+// Resume where we left off. The cursor is stored as a step key rather than an index so that
+// editing lessons.js moves the learner to the right step instead of an arbitrary one.
+const savedKey = localStorage.getItem(CURSOR_KEY);
+const savedIndex = savedKey ? SPINE.findIndex((s) => s.key === savedKey) : -1;
+if (savedIndex >= 0) goTo(savedIndex); else showPath();
 
 // Offline caching needs a secure context: over plain http on a LAN IP both APIs are absent
 // (a bare `caches` reference would even throw), so everything here is guarded. The app itself

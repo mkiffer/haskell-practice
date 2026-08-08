@@ -1,9 +1,11 @@
 // Precaches everything up front so the app works with the radio off.
 // addAll() rejects atomically if any entry 404s, which silently leaves the app with no
 // offline cache at all — keep this list in sync with the files that actually exist.
-const CACHE = 'hs-practice-v2';
+// Bumping CACHE is also what pushes an updated index.html to returning users: changed sw.js
+// bytes re-run install, activate drops the old cache, and addAll refetches everything.
+const CACHE = 'hs-practice-v3';
 const ASSETS = [
-  './', './index.html', './problems.js', './runner.html',
+  './', './index.html', './problems.js', './lessons.js', './runner.html',
   './vendor/mhs-embed.js', './vendor/mhs-embed.wasm', './manifest.webmanifest',
 ];
 

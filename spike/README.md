@@ -15,8 +15,14 @@ on the iPad.
 | Laziness & recursion | Sieve of Eratosthenes, Pascal's Triangle, Prime Factors, Matching Brackets |
 | Stretch | Roman Numerals, Allergies, Binary Search |
 
-Solutions persist in `localStorage` per problem, and a problem is ticked in the picker once all
-its tests pass.
+Solutions persist in `localStorage` per problem, and a problem is ticked once all its tests pass.
+
+The problems are also arranged into a **teaching path** of nine lessons (`web/lessons.js`) —
+a concept spine that explains folds, laziness, `Maybe` and the rest before handing you the
+exercise that needs them, with pattern notes on the few problems that teach an approach rather
+than a language feature. Every lesson code example is compiled against the shipped MicroHs wasm
+by `verify-lessons.js`, so nothing in the prose can fail to build on the device. The flat
+picker survives as "All problems" on the path screen.
 
 ## The key discovery
 
@@ -39,13 +45,18 @@ mode is synchronous, gives clean stdout, and needs no terminal emulator.
 | `web/` | The actual spike — open this on the iPad |
 | `web/runner.html` | Sandbox for one run: fresh JS context + wasm, removed to kill runaway code |
 | `web/problems.js` | Problems as data (stub + `[name, expr, expected]` tests) → generated `Spec.hs` |
+| `web/lessons.js` | The teaching path: lessons as ordered steps, referencing problems by slug |
 | `mhs-node.js` | Same runner under Node, for a fast CLI feedback loop |
 | `verify-problems.js` | Runs every problem against a reference solution — must be green before shipping |
+| `verify-lessons.js` | Resolves every lesson's slugs and compiles every lesson example |
+| `check-assets.js` | Asserts the service worker's `ASSETS` list matches what is on disk |
 | `references.js` | The reference solutions. Test-only; never shipped to the app |
 | `bench.js`, `error-test.js`, `runner-test.js` | Evidence for the numbers below |
 
 ```bash
 node verify-problems.js   # all 26 problems vs reference solutions (~2 min) — keep this green
+node verify-lessons.js    # lesson slugs resolve, all 24 examples compile (~90 s)
+node check-assets.js      # every precached asset exists (instant)
 node runner-test.js       # end-to-end: 5 passing, 1 deliberate failure
 node bench.js             # timings
 node error-test.js        # what a broken solution looks like
@@ -54,7 +65,17 @@ node error-test.js        # what a broken solution looks like
 **Adding a problem**: add it to `web/problems.js`, add a reference solution to `references.js`
 under the same slug, then run `verify-problems.js`. It catches typos in expected values and,
 importantly, non-terminating test expressions — that is how the original sieve test
-(`take 5 (filter even primes)`, which hangs forever) was caught.
+(`take 5 (filter even primes)`, which hangs forever) was caught. A new problem also has to be
+placed in a lesson: `verify-lessons.js` fails on any problem that is in no lesson.
+
+**Adding or editing a lesson**: edit `web/lessons.js`, then run `verify-lessons.js`. Anything
+you want proven to compile goes in an `example` step — those are wrapped and run against the
+real MicroHs wasm. `{ code }` prose blocks are *not* compiled, so keep them to type signatures
+and fragments that could not stand alone anyway.
+
+**Adding a file to `web/`**: add it to `ASSETS` in `web/sw.js`, bump `CACHE`, and run
+`check-assets.js`. `addAll` rejects atomically, so one missing entry leaves the app with no
+offline cache at all — and you would only find out in Airplane Mode.
 
 Serving `web/` locally: `python3 -m http.server 8791 --directory web`
 
@@ -112,6 +133,12 @@ Line and column on everything, including runtime `error` calls. Terser than GHC,
 - **No `Data.Map` / `Data.Set`.** The rest of `base` is generous (Data.List/Char/Bits/IORef/
   STRef/Ratio/Foldable/Traversable/ByteString/Text/Printf). Use `sort`/`group`/assoc lists.
 - `-i/work` matters: without it mhs won't find the modules.
+- **A successful run only ends when it prints the sentinel.** mhs sets `noExitRuntime`, so
+  `onExit`/`quit` never fire and a program that succeeds silently just sits there until the
+  timeout — indistinguishable from an infinite loop. This bit `verify-lessons.js`: compiling a
+  lesson example appeared to hang until its wrapper's `main` was given a `putStrLn` of the
+  sentinel. A failing compile settles fine, because the diagnostics trip the fatal watcher.
+  Note also that mhs requires a `main` even when you only want a type-check.
 
 ## Status
 
@@ -119,13 +146,19 @@ Line and column on everything, including runtime `error` calls. Terser than GHC,
 both risks that made this project uncertain: peak memory (MicroHs holds up on-device, including
 the deepest-recursion problem, the sieve) and offline caching.
 
+**Lessons and narrative navigation are done** (`web/lessons.js`): nine lessons, 72 steps,
+all 26 problems placed, 24 compile-verified examples.
+
 Remaining work is UX:
 
 1. **A real editor.** The textarea plus symbol strip is serviceable but has no auto-indent,
    bracket matching or syntax highlighting. CodeMirror 6 works on iPadOS and would need
-   self-hosting to stay offline — note there is no build step in this project today.
-2. **Lessons / narrative navigation** — teach a concept before dropping the learner into the
-   exercise, rather than presenting a flat problem picker.
+   self-hosting to stay offline — note there is no build step in this project today. The plan
+   is a dev-time esbuild bundle committed to `web/vendor/` as a single IIFE (one `ASSETS`
+   entry), shipped behind `?editor=cm` until confirmed on-device, since contenteditable with
+   the iPadOS on-screen keyboard is the real risk. Haskell support is
+   `@codemirror/legacy-modes/mode/haskell` via `StreamLanguage` — there is no Lezer Haskell
+   grammar, so indentation has to be hand-written.
 3. If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
    (the stock bundle also carries a `canvhs` graphics package), since the `-C` cache is broken.
 
