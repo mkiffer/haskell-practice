@@ -24,6 +24,27 @@ than a language feature. Every lesson code example is compiled against the shipp
 by `verify-lessons.js`, so nothing in the prose can fail to build on the device. The flat
 picker survives as "All problems" on the path screen.
 
+## The editor
+
+CodeMirror 6, self-hosted (`web/vendor/codemirror.js`, built from `editor/`): Haskell
+highlighting, bracket matching and auto-close, undo history, line numbers, line wrapping, and
+`Tab` for indent. `Cmd-Enter` runs the tests. Compile and runtime errors in `Solution.hs` are
+parsed out of mhs's output and marked on the offending line — line numbers exist here mostly
+because every mhs diagnostic carries `line N, col M`.
+
+Two pieces are hand-written because there is no Lezer grammar for Haskell, only the legacy
+stream mode: the highlight style (keyed to the app's palette) and indentation. The indent rule
+is deliberately shallow — carry the previous line's indentation, step in after `where`, `do`,
+`of`, `let`, `=`, `$` or `->`. Haskell's layout rule cannot be recovered from tokens, and an
+editor that guesses wrong is worse than one that does the boring thing.
+
+`'` is excluded from auto-closing: it is a legal identifier character, and closing it would
+fight every `xs'` you type.
+
+The old `<textarea>` is still in the page as a fallback. `?editor=plain` selects it, and so does
+any failure to load or mount the bundle — the app says so in the status line rather than
+leaving you with no editor.
+
 ## The key discovery
 
 The embedded program is not a locked-down REPL — it is the **full `mhs` batch compiler**, and
@@ -46,6 +67,8 @@ mode is synchronous, gives clean stdout, and needs no terminal emulator.
 | `web/runner.html` | Sandbox for one run: fresh JS context + wasm, removed to kill runaway code |
 | `web/problems.js` | Problems as data (stub + `[name, expr, expected]` tests) → generated `Spec.hs` |
 | `web/lessons.js` | The teaching path: lessons as ordered steps, referencing problems by slug |
+| `web/vendor/codemirror.js` | Built editor bundle (337 KB min) — the output of `editor/`, committed |
+| `editor/` | Dev-only source for that bundle; the one part of the project with a build step |
 | `mhs-node.js` | Same runner under Node, for a fast CLI feedback loop |
 | `verify-problems.js` | Runs every problem against a reference solution — must be green before shipping |
 | `verify-lessons.js` | Resolves every lesson's slugs and compiles every lesson example |
@@ -76,6 +99,15 @@ and fragments that could not stand alone anyway.
 **Adding a file to `web/`**: add it to `ASSETS` in `web/sw.js`, bump `CACHE`, and run
 `check-assets.js`. `addAll` rejects atomically, so one missing entry leaves the app with no
 offline cache at all — and you would only find out in Airplane Mode.
+
+**Changing the editor**: edit `editor/src/editor.js`, then
+
+```bash
+cd editor && npm install && npm run build   # → web/vendor/codemirror.js
+```
+
+The output is committed, because the app has to be servable as a static directory with no build
+step at runtime. Nothing else in the project is built.
 
 Serving `web/` locally: `python3 -m http.server 8791 --directory web`
 
@@ -149,18 +181,16 @@ the deepest-recursion problem, the sieve) and offline caching.
 **Lessons and narrative navigation are done** (`web/lessons.js`): nine lessons, 72 steps,
 all 26 problems placed, 24 compile-verified examples.
 
-Remaining work is UX:
+**The editor is done** (`editor/` → `web/vendor/codemirror.js`): CodeMirror 6 with Haskell
+highlighting, hand-written indentation, and mhs diagnostics marked on the line they refer to.
+Verified in the browser; **still to confirm on the iPad itself** — CodeMirror is
+contenteditable, which is well-trodden with the Magic Keyboard attached but has not been tried
+here undocked. `?editor=plain` is the way back to the textarea if it misbehaves.
 
-1. **A real editor.** The textarea plus symbol strip is serviceable but has no auto-indent,
-   bracket matching or syntax highlighting. CodeMirror 6 works on iPadOS and would need
-   self-hosting to stay offline — note there is no build step in this project today. The plan
-   is a dev-time esbuild bundle committed to `web/vendor/` as a single IIFE (one `ASSETS`
-   entry), shipped behind `?editor=cm` until confirmed on-device, since contenteditable with
-   the iPadOS on-screen keyboard is the real risk. Haskell support is
-   `@codemirror/legacy-modes/mode/haskell` via `StreamLanguage` — there is no Lezer Haskell
-   grammar, so indentation has to be hand-written.
-3. If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
-   (the stock bundle also carries a `canvhs` graphics package), since the `-C` cache is broken.
+Remaining ideas:
+
+- If startup ever needs trimming, the lever is a custom emscripten build embedding only `base`
+  (the stock bundle also carries a `canvhs` graphics package), since the `-C` cache is broken.
 
 ## Try it on the iPad
 
@@ -179,5 +209,5 @@ steps 2–4 against that URL — the service worker is what makes it work offlin
 populates on a real visit.
 
 Dev flags: `?nosw=1` bypasses (and clears) the offline cache; `?timeout=900` raises the per-run
-kill timer. Bump `APP_VERSION` in `index.html` whenever `runner.html` changes, or the browser
+kill timer; `?editor=plain` falls back to the old textarea. Bump `APP_VERSION` in `index.html` whenever `runner.html` changes, or the browser
 will serve a stale runner.

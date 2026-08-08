@@ -14,6 +14,9 @@
     font-size: 16px; /* never below 16px: iOS zooms the page on focus otherwise */
   }
   * { box-sizing: border-box; }
+  /* Several panes below set `display: grid`, which outranks the UA stylesheet's rule for the
+     hidden attribute — without this the path list renders above every exercise. */
+  [hidden] { display: none !important; }
   body {
     margin: 0; background: var(--bg); color: var(--ink);
     font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
@@ -96,6 +99,10 @@
     font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1rem;
     line-height: 1.45; resize: vertical; tab-size: 2;
   }
+  /* CodeMirror brings its own theme (see editor/src/editor.js); this only has to stop the
+     editor from forcing the grid column wider than the screen. */
+  #cm-host { min-width: 0; }
+  #cm-host .cm-editor { max-width: 100%; }
   #results { display: grid; gap: .35rem; }
   .t { display: flex; gap: .55rem; padding: .5rem .65rem; border-radius: .45rem;
        background: var(--panel); border-left: 3px solid var(--line); font-size: .9rem; }
@@ -160,6 +167,9 @@
       </div>
       <div id="editor-pane" hidden>
         <div class="syms" id="syms"></div>
+        <div id="cm-host" hidden></div>
+        <!-- The fallback editor. Hidden once CodeMirror mounts, and the only editor under
+             ?editor=plain or if the bundle fails to load. -->
         <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
                   autocomplete="off" translate="no"></textarea>
         <div id="status">Ready.</div>
@@ -181,13 +191,51 @@
 // Bump when runner.html changes, so the HTTP cache can't serve a stale runner.
 const APP_VERSION = '6';
 const $ = (id) => document.getElementById(id);
-const picker = $('picker'), code = $('code'), results = $('results'),
+const picker = $('picker'), codeArea = $('code'), results = $('results'),
       diag = $('diag'), status = $('status'), runBtn = $('run');
 
 // Overridable (?timeout=600) — handy when measuring on a slow device.
 const RUN_TIMEOUT_MS = (Number(new URLSearchParams(location.search).get('timeout')) || 60) * 1000;
 const storageKey = (slug) => 'hs-practice:' + slug;
 let current = PROBLEMS[0];
+
+// --- editor ------------------------------------------------------------------
+// Everything below talks to `editor`, never to a textarea or to CodeMirror directly, so the
+// two implementations stay interchangeable. Assigned during boot; see createEditor().
+let editor;
+// Whether the editor is currently showing marks from a failed run, so an edit or a new run
+// doesn't dispatch a pointless clear on every keystroke.
+let showingDiagnostics = false;
+
+// The fallback editor: a textarea has nowhere to put diagnostics, and no notion of a
+// programmatic vs. typed change, but it is always available.
+function plainEditor(el) {
+  return {
+    getValue: () => el.value,
+    setValue(text) { el.value = text; },
+    insert(text) {
+      const { selectionStart: from, selectionEnd: to } = el;
+      el.setRangeText(text, from, to, 'end');
+      el.focus();
+    },
+    focus: () => el.focus(),
+    setDiagnostics() {},
+    clearDiagnostics() {},
+  };
+}
+
+const saveCode = () => localStorage.setItem(storageKey(current.slug), editor.getValue());
+
+// The idle status line. Held in a variable because boot is asynchronous now: the caveats
+// below (no https, no CodeMirror) are discovered after the first problem has been rendered,
+// and load() would otherwise overwrite them on every step.
+let readyNote = 'Ready.';
+
+// Marks describe the code as it was when it was run, so the first edit retires them.
+function onEdit() {
+  saveCode();
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
+}
 
 const SPINE = flattenSpine();
 const PROBLEM_BY_SLUG = new Map(PROBLEMS.map((p) => [p.slug, p]));
@@ -214,10 +262,11 @@ PROBLEMS.forEach((p, i) => {
 
 function load(problem) {
   current = problem;
-  code.value = localStorage.getItem(storageKey(problem.slug)) ?? problem.stub;
+  editor.setValue(localStorage.getItem(storageKey(problem.slug)) ?? problem.stub);
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
   results.innerHTML = '';
   diag.hidden = true;
-  status.textContent = 'Ready.';
+  status.textContent = readyNote;
 }
 picker.onchange = () => goTo(SPINE_INDEX_BY_SLUG.get(PROBLEMS[picker.value].slug));
 
@@ -242,7 +291,8 @@ function markSolved(slug) {
   localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
   refreshSolvedMarks();
 }
-code.addEventListener('input', () => localStorage.setItem(storageKey(current.slug), code.value));
+// CodeMirror reports its own edits through onChange; this covers the textarea fallback.
+codeArea.addEventListener('input', onEdit);
 
 // --- prose rendering ---------------------------------------------------------
 // Blocks are built as DOM nodes with textContent, so lesson prose can never inject markup.
@@ -409,10 +459,36 @@ $('prose-toggle').onclick = () => {
 };
 
 // --- test runner -------------------------------------------------------------
+// mhs points at code in two shapes: `"./Solution.hs": line 4, col 16: msg` for a compile error
+// and `"./Solution.hs",4:12: msg` for a runtime `error` call. Only Solution.hs is mapped into
+// the editor — a Spec.hs location refers to hidden test code the learner cannot see, so those
+// stay in the diagnostics box below.
+const SOLUTION_LOCATIONS = [
+  /"[^"]*Solution\.hs":\s*line (\d+), col (\d+):\s*(.*)$/,
+  /"[^"]*Solution\.hs",\s*(\d+):(\d+):\s*(.*)$/,
+];
+
+function parseDiagnostics(lines) {
+  const found = [];
+  for (const line of lines) {
+    for (const pattern of SOLUTION_LOCATIONS) {
+      const m = pattern.exec(line);
+      if (m) {
+        found.push({ line: Number(m[1]), col: Number(m[2]), message: m[3].trim() || 'Error here' });
+        break;
+      }
+    }
+  }
+  return found;
+}
+
 function runTests() {
   const spec = buildSpec(current);
+  // Snapshot the code now: the run is asynchronous and the learner can keep typing.
+  const solution = editor.getValue();
   results.innerHTML = '';
   diag.hidden = true; diag.textContent = '';
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
   status.textContent = 'Starting compiler…';
   runBtn.disabled = true;
 
@@ -434,6 +510,8 @@ function runTests() {
     const secs = ((performance.now() - started) / 1000).toFixed(1);
     status.textContent = `${note} · ${secs}s`;
     if (noise.length) { diag.hidden = false; diag.textContent = noise.join('\n'); }
+    const marks = parseDiagnostics(noise);
+    if (marks.length) { editor.setDiagnostics(marks); showingDiagnostics = true; }
   };
 
   const timer = setTimeout(() => finish('Timed out — infinite loop?'), RUN_TIMEOUT_MS);
@@ -463,7 +541,7 @@ function runTests() {
     if (data.type === 'ready') {
       status.textContent = 'Compiling…';
       return frame.contentWindow.postMessage(
-        { files: { 'Solution.hs': code.value, 'Spec.hs': spec }, args: ['-r', '-i/work', 'Spec'] }, '*');
+        { files: { 'Solution.hs': solution, 'Spec.hs': spec }, args: ['-r', '-i/work', 'Spec'] }, '*');
     }
     if (data.type === 'fatal') { noise.push(data.message); return finish('Runner failed'); }
     if (data.type !== 'line') return;
@@ -501,27 +579,60 @@ const escapeHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;',
 runBtn.onclick = runTests;
 
 // --- iPad symbol toolbar -----------------------------------------------------
+// Still worth having with a hardware keyboard attached — the iPad gets undocked, and then
+// iPadOS buries \ | $ -> behind several taps.
 for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "'", '<>', '>>=', 'Tab']) {
   const b = document.createElement('button');
   b.textContent = s;
   b.onmousedown = b.ontouchstart = (e) => {
     e.preventDefault(); // keep the keyboard up and the caret where it is
-    const ins = s === 'Tab' ? '  ' : s;
-    const { selectionStart: a, selectionEnd: z } = code;
-    code.setRangeText(ins, a, z, 'end');
-    code.focus();
-    localStorage.setItem(storageKey(current.slug), code.value);
+    editor.insert(s === 'Tab' ? '  ' : s);
+    saveCode();
   };
   $('syms').append(b);
 }
 
 // --- start -------------------------------------------------------------------
-refreshSolvedMarks();
-// Resume where we left off. The cursor is stored as a step key rather than an index so that
-// editing lessons.js moves the learner to the right step instead of an arbitrary one.
-const savedKey = localStorage.getItem(CURSOR_KEY);
-const savedIndex = savedKey ? SPINE.findIndex((s) => s.key === savedKey) : -1;
-if (savedIndex >= 0) goTo(savedIndex); else showPath();
+const loadScript = (src) => new Promise((resolve, reject) => {
+  const el = document.createElement('script');
+  el.src = src;
+  el.onload = resolve;
+  el.onerror = () => reject(new Error(`failed to load ${src}`));
+  document.head.append(el);
+});
+
+// CodeMirror is the editor; the textarea is the parachute. ?editor=plain skips the bundle
+// entirely, and any failure to load or mount falls back rather than leaving the learner with
+// no editor at all — which, at 30,000 feet, would be the end of the session.
+async function createEditor() {
+  if (new URLSearchParams(location.search).get('editor') === 'plain') return plainEditor(codeArea);
+  try {
+    await loadScript('./vendor/codemirror.js');
+    const handle = window.HsEditor.mount({
+      parent: $('cm-host'),
+      initialValue: codeArea.value,
+      onChange: onEdit,
+      onRun: () => { if (!runBtn.hidden && !runBtn.disabled) runTests(); },
+    });
+    codeArea.hidden = true;
+    $('cm-host').hidden = false;
+    return handle;
+  } catch {
+    readyNote = 'Ready. (Plain editor — the code editor failed to load.)';
+    status.textContent = readyNote;
+    return plainEditor(codeArea);
+  }
+}
+
+createEditor().then((handle) => {
+  editor = handle;
+  refreshSolvedMarks();
+  // Resume where we left off. The cursor is stored as a step key rather than an index so that
+  // editing lessons.js moves the learner to the right step instead of an arbitrary one.
+  const savedKey = localStorage.getItem(CURSOR_KEY);
+  const savedIndex = savedKey ? SPINE.findIndex((s) => s.key === savedKey) : -1;
+  if (savedIndex >= 0) goTo(savedIndex); else showPath();
+});
 
 // Offline caching needs a secure context: over plain http on a LAN IP both APIs are absent
 // (a bare `caches` reference would even throw), so everything here is guarded. The app itself
@@ -536,7 +647,8 @@ if (new URLSearchParams(location.search).has('nosw')) {
 } else if (swSupported) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 } else {
-  status.textContent = 'Ready. (No offline cache — needs https.)';
+  readyNote = 'Ready. (No offline cache — needs https.)';
+  status.textContent = readyNote;
 }
 </script>
 </body>

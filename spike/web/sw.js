@@ -3,10 +3,11 @@
 // offline cache at all — keep this list in sync with the files that actually exist.
 // Bumping CACHE is also what pushes an updated index.html to returning users: changed sw.js
 // bytes re-run install, activate drops the old cache, and addAll refetches everything.
-const CACHE = 'hs-practice-v3';
+const CACHE = 'hs-practice-v4';
 const ASSETS = [
   './', './index.html', './problems.js', './lessons.js', './runner.html',
-  './vendor/mhs-embed.js', './vendor/mhs-embed.wasm', './manifest.webmanifest',
+  './vendor/mhs-embed.js', './vendor/mhs-embed.wasm', './vendor/codemirror.js',
+  './manifest.webmanifest',
 ];
 
 self.addEventListener('install', (e) => {
