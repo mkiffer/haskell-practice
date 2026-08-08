@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>mhs runner</title>
+<!--
+  Sandbox for one test run.
+
+  Why an iframe rather than a Web Worker: MicroHs's evaluator recurses deeply, and a worker
+  gets a much smaller stack than a main thread — mhs dies there with "Maximum call stack size
+  exceeded" about 200ms in. An iframe runs on a main thread (full stack) while still giving a
+  hard kill switch: the parent removes the iframe to abort a runaway program, and every run
+  starts in a fresh JS context with a fresh wasm instance.
+-->
+<script>
+const send = (msg) => parent.postMessage(msg, '*');
+
+window.onerror = (m) => send({ type: 'fatal', message: 'runner: ' + m });
+window.onunhandledrejection = (e) =>
+  send({ type: 'fatal', message: 'runner: ' + (e.reason && e.reason.message || e.reason) });
+
+window.addEventListener('message', (e) => {
+  const { files, args } = e.data || {};
+  if (!files) return;
+  const t0 = performance.now();
+  const at = () => Math.round(performance.now() - t0);
+
+  window.Module = {
+    arguments: args,
+    print: (t) => send({ type: 'line', stream: 'out', text: t, ms: at() }),
+    printErr: (t) => send({ type: 'line', stream: 'err', text: t, ms: at() }),
+    locateFile: (p) => './vendor/' + p,
+    onAbort: (why) => send({ type: 'fatal', message: 'abort: ' + why }),
+    preRun: [function () {
+      const FS = window.Module.FS;
+      FS.mkdir('/work');
+      for (const [name, contents] of Object.entries(files)) FS.writeFile('/work/' + name, contents);
+      FS.chdir('/work');
+    }],
+  };
+
+  const s = document.createElement('script');
+  s.src = './vendor/mhs-embed.js';
+  s.onerror = () => send({ type: 'fatal', message: 'failed to load mhs-embed.js' });
+  document.head.append(s);
+});
+
+send({ type: 'ready' });
+</script>

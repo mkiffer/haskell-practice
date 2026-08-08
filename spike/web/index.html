@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>Haskell Practice</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --ink: #e6e9ef;
+    --dim: #8b93a5; --pass: #3ecf8e; --fail: #ff6b6b; --accent: #b07cff;
+    font-size: 16px; /* never below 16px: iOS zooms the page on focus otherwise */
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    display: flex; gap: .75rem; align-items: center; padding: .6rem .9rem;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 1rem; margin: 0; font-weight: 600; letter-spacing: .01em; }
+  select, button {
+    font: inherit; color: var(--ink); background: #222733;
+    border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .7rem;
+  }
+  button { -webkit-tap-highlight-color: transparent; }
+  #run {
+    background: var(--accent); color: #14121a; border: none; font-weight: 650;
+    padding: .45rem 1.1rem; margin-left: auto;
+  }
+  #run:disabled { opacity: .5; }
+  main { padding: .9rem; display: grid; gap: .9rem; max-width: 60rem; margin: 0 auto; }
+  .blurb { color: var(--dim); font-size: .9rem; margin: 0; }
+  /* Symbol row: iPadOS buries \ | $ -> behind several keyboard taps. */
+  .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .syms button { padding: .35rem .6rem; font-family: ui-monospace, Menlo, monospace; min-width: 2.2rem; }
+  textarea {
+    width: 100%; min-height: 15rem; padding: .75rem; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: .6rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .95rem;
+    line-height: 1.45; resize: vertical; tab-size: 2;
+  }
+  #results { display: grid; gap: .35rem; }
+  .t { display: flex; gap: .55rem; padding: .5rem .65rem; border-radius: .45rem;
+       background: var(--panel); border-left: 3px solid var(--line); font-size: .9rem; }
+  .t.pass { border-left-color: var(--pass); }
+  .t.fail { border-left-color: var(--fail); }
+  .t .msg { color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: .82rem; }
+  pre.diag {
+    white-space: pre-wrap; word-break: break-word; background: #1a1214;
+    border: 1px solid #40222a; color: #ffb4b4; padding: .7rem; border-radius: .5rem;
+    font-family: ui-monospace, Menlo, monospace; font-size: .8rem; margin: 0;
+  }
+  #status { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+  #progress { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* The header gets tight on a narrow iPad split view; let it wrap rather than overflow. */
+  @media (max-width: 34rem) {
+    header { flex-wrap: wrap; }
+    #picker { flex: 1 1 60%; min-width: 0; }
+    #run { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Haskell Practice</h1>
+  <select id="picker" aria-label="Problem"></select>
+  <span id="progress"></span>
+  <button id="run">Run tests</button>
+</header>
+
+<main>
+  <p class="blurb" id="blurb"></p>
+  <div class="syms" id="syms"></div>
+  <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
+            autocomplete="off" translate="no"></textarea>
+  <div id="status">Ready.</div>
+  <div id="results"></div>
+  <pre class="diag" id="diag" hidden></pre>
+</main>
+
+<script src="./problems.js"></script>
+<script>
+// Bump when runner.html changes, so the HTTP cache can't serve a stale runner.
+const APP_VERSION = '6';
+const $ = (id) => document.getElementById(id);
+const picker = $('picker'), code = $('code'), results = $('results'),
+      diag = $('diag'), status = $('status'), runBtn = $('run');
+
+// Overridable (?timeout=600) — handy when measuring on a slow device.
+const RUN_TIMEOUT_MS = (Number(new URLSearchParams(location.search).get('timeout')) || 60) * 1000;
+const storageKey = (slug) => 'hs-practice:' + slug;
+let current = PROBLEMS[0];
+
+// Group the dropdown by tier so the list stays navigable as the set grows.
+let currentGroup = null;
+PROBLEMS.forEach((p, i) => {
+  if (p.tier !== currentGroup) {
+    currentGroup = p.tier;
+    const g = document.createElement('optgroup');
+    g.label = p.tier;
+    picker.append(g);
+  }
+  picker.lastElementChild.append(new Option(p.title, i));
+});
+
+function load(problem) {
+  current = problem;
+  $('blurb').textContent = problem.blurb;
+  code.value = localStorage.getItem(storageKey(problem.slug)) ?? problem.stub;
+  results.innerHTML = '';
+  diag.hidden = true;
+  status.textContent = 'Ready.';
+}
+picker.onchange = () => load(PROBLEMS[picker.value]);
+
+// --- solved tracking ---------------------------------------------------------
+const SOLVED_KEY = 'hs-practice:solved';
+const readSolved = () => { try { return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY)) || []); } catch { return new Set(); } };
+
+function refreshSolvedMarks() {
+  const solved = readSolved();
+  for (const opt of picker.querySelectorAll('option')) {
+    const p = PROBLEMS[opt.value];
+    opt.textContent = (solved.has(p.slug) ? '✓ ' : '') + p.title;
+  }
+  $('progress').textContent = `${solved.size} / ${PROBLEMS.length} solved`;
+}
+
+function markSolved(slug) {
+  const solved = readSolved();
+  if (solved.has(slug)) return;
+  solved.add(slug);
+  localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
+  refreshSolvedMarks();
+}
+code.addEventListener('input', () => localStorage.setItem(storageKey(current.slug), code.value));
+
+// --- iPad symbol toolbar -----------------------------------------------------
+for (const s of ['\\', '|', '$', '->', '<-', '=>', '::', '[]', '()', '"', '_', "'", '<>', '>>=', 'Tab']) {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.onmousedown = b.ontouchstart = (e) => {
+    e.preventDefault(); // keep the keyboard up and the caret where it is
+    const ins = s === 'Tab' ? '  ' : s;
+    const { selectionStart: a, selectionEnd: z } = code;
+    code.setRangeText(ins, a, z, 'end');
+    code.focus();
+    localStorage.setItem(storageKey(current.slug), code.value);
+  };
+  $('syms').append(b);
+}
+
+// --- test runner -------------------------------------------------------------
+function runTests() {
+  const spec = buildSpec(current);
+  results.innerHTML = '';
+  diag.hidden = true; diag.textContent = '';
+  status.textContent = 'Starting compiler…';
+  runBtn.disabled = true;
+
+  const started = performance.now();
+  // See runner.html for why this is an iframe and not a Worker.
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.src = './runner.html?v=' + APP_VERSION;
+  const noise = [];
+  let done = false;
+
+  const finish = (note) => {
+    if (done) return; done = true;
+    window.removeEventListener('message', onMessage);
+    frame.remove(); // tears down a runaway program
+    clearTimeout(timer);
+    clearTimeout(fatalTimer);
+    runBtn.disabled = false;
+    const secs = ((performance.now() - started) / 1000).toFixed(1);
+    status.textContent = `${note} · ${secs}s`;
+    if (noise.length) { diag.hidden = false; diag.textContent = noise.join('\n'); }
+  };
+
+  const timer = setTimeout(() => finish('Timed out — infinite loop?'), RUN_TIMEOUT_MS);
+
+  // mhs aborts on a compile error without printing the sentinel, so watch for its
+  // diagnostics and settle shortly after (a beat, so the follow-up detail lines arrive).
+  // Haskell diagnostics, plus wasm/runtime failures — without the latter a broken load
+  // just sits there and gets misreported as an infinite loop.
+  const FATAL = /uncaught exception|Cannot satisfy|Module not found|line \d+, col \d+|Parse error|undefined variable|Aborted\(|CompileError|failed to asynchronously prepare wasm/i;
+  let fatalTimer = null;
+  const noteFatal = () => {
+    clearTimeout(fatalTimer);
+    fatalTimer = setTimeout(() => finish(describeFailure(noise.join('\n'))), 400);
+  };
+
+  // mhs formats compile errors as `"File.hs": line 4, col 16: …` and runtime errors from an
+  // `error` call as `"File.hs",4:12: …`. Reporting a stub's "implement me" as a compile
+  // error would just be confusing.
+  const describeFailure = (text) => {
+    if (/implement me/i.test(text)) return 'Not implemented yet';
+    if (/",\s*\d+:\d+:/.test(text)) return 'Runtime error';
+    return 'Compile error';
+  };
+
+  const onMessage = ({ source, data }) => {
+    if (source !== frame.contentWindow || !data) return;
+    if (data.type === 'ready') {
+      status.textContent = 'Compiling…';
+      return frame.contentWindow.postMessage(
+        { files: { 'Solution.hs': code.value, 'Spec.hs': spec }, args: ['-r', '-i/work', 'Spec'] }, '*');
+    }
+    if (data.type === 'fatal') { noise.push(data.message); return finish('Runner failed'); }
+    if (data.type !== 'line') return;
+    const text = data.text ?? '';
+
+    if (text.includes(DONE_SENTINEL)) {
+      const cards = [...results.children];
+      const failed = cards.filter(c => c.classList.contains('fail')).length;
+      if (!failed && cards.length) markSolved(current.slug);
+      return finish(failed ? `${failed} failing` : `All ${cards.length} passing 🎉`);
+    }
+
+    const m = /^(PASS|FAIL)\t([^\t]*)\t?(.*)$/.exec(text);
+    if (m) {
+      status.textContent = 'Running tests…';
+      const el = document.createElement('div');
+      el.className = 't ' + (m[1] === 'PASS' ? 'pass' : 'fail');
+      el.innerHTML = `<span>${m[1] === 'PASS' ? '✅' : '❌'}</span><span>${escapeHtml(m[2])}
+        ${m[3] ? `<div class="msg">${escapeHtml(m[3])}</div>` : ''}</span>`;
+      results.append(el);
+    } else if (text.trim() && !/cannot find config file/.test(text)) {
+      // Compile errors and stray output land here.
+      // Strip mhs's "<host path>: uncaught exception: error:" preamble — the learner
+      // only wants the "Solution.hs: line 4, col 16: ..." part.
+      noise.push(text.replace(/^.*?uncaught exception:\s*/i, '').replace(/^error:\s*/i, ''));
+      if (FATAL.test(text)) noteFatal(); else status.textContent = 'Compiling…';
+    }
+  };
+
+  window.addEventListener('message', onMessage);
+  document.body.append(frame); // runner.html signals 'ready', then we send the payload
+}
+
+const escapeHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+runBtn.onclick = runTests;
+refreshSolvedMarks();
+load(PROBLEMS[0]);
+
+// Offline caching needs a secure context: over plain http on a LAN IP both APIs are absent
+// (a bare `caches` reference would even throw), so everything here is guarded. The app itself
+// runs fine without them — you just don't get offline until it's served over https.
+const swSupported = 'serviceWorker' in navigator && typeof window.caches !== 'undefined';
+
+// ?nosw=1 skips (and tears down) the offline cache, which otherwise serves a stale app
+// during development.
+if (new URLSearchParams(location.search).has('nosw')) {
+  navigator.serviceWorker?.getRegistrations().then(rs => rs.forEach(r => r.unregister()));
+  window.caches?.keys().then(ks => ks.forEach(k => window.caches.delete(k)));
+} else if (swSupported) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+} else {
+  status.textContent = 'Ready. (No offline cache — needs https.)';
+}
+</script>
+</body>
+</html>
