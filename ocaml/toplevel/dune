@@ -1,0 +1,7 @@
+; The engine: an OCaml toplevel compiled to JavaScript by js_of_ocaml.
+; Built by hand, output committed to ../web/vendor/. See README.md.
+(executable
+ (name ocaml_toplevel)
+ (modes byte)
+ (preprocess (pps js_of_ocaml-ppx))
+ (libraries js_of_ocaml js_of_ocaml-compiler js_of_ocaml-toplevel compiler-libs.toplevel))
