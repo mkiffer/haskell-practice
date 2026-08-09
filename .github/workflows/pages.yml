@@ -1,5 +1,6 @@
-# Publishes spike/web to GitHub Pages. Deploying a subdirectory this way avoids duplicating
-# the 1.8 MB wasm into a docs/ folder or a separate branch.
+# Publishes both apps to GitHub Pages: the Haskell one at the root, the OCaml one under
+# /ocaml/. Pages takes a single artifact, so the two static directories are assembled into one
+# here rather than duplicating either of them in the repo.
 name: Deploy to GitHub Pages
 
 on:
@@ -26,8 +27,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # The OCaml app goes in a subdirectory so its service worker gets the narrower scope.
+      # A registration at /ocaml/ wins over the root one for pages beneath it, which is what
+      # keeps the two apps' offline caches from fighting.
+      - name: Assemble both apps
+        run: |
+          mkdir -p _site/ocaml
+          cp -R spike/web/. _site/
+          cp -R ocaml/web/. _site/ocaml/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: spike/web
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

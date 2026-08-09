@@ -17,7 +17,10 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Only this app's own caches: the OCaml app in ../../ocaml/ is served from the same
+      // origin, and deleting every unrecognised cache here would take its offline copy with it.
+      .then((keys) => Promise.all(
+        keys.filter((k) => k.startsWith('hs-practice-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

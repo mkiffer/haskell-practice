@@ -1,0 +1,20 @@
+{
+  "name": "ml-practice-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dev-time build for the app's CodeMirror editor. Output is committed to web/vendor/codemirror.js so the app stays offline-capable with no build step at runtime.",
+  "scripts": {
+    "build": "esbuild src/editor.js --bundle --format=iife --minify --target=safari16 --legal-comments=none --outfile=../web/vendor/codemirror.js"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/commands": "^6.9.1",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/legacy-modes": "^6.5.3",
+    "@codemirror/lint": "^6.9.1",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.39.4",
+    "@lezer/highlight": "^1.2.1",
+    "esbuild": "^0.28.1"
+  }
+}

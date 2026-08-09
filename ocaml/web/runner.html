@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ocaml runner</title>
+<!--
+  The toplevel, in its own frame, for the whole session.
+
+  Why an iframe rather than a Web Worker: js_of_ocaml compiles OCaml recursion into JavaScript
+  recursion, and a worker gets a much smaller stack than a main thread — a learner's
+  non-tail-recursive fold over a long list would blow it long before it would blow the main
+  thread's. An iframe runs on a main thread while still giving the parent a hard kill switch:
+  removing the frame aborts a runaway program outright.
+
+  Why the frame is kept alive across runs, unlike the Haskell app's fresh-wasm-per-run: parsing
+  9.6 MB of JavaScript costs about half a second and resetting the toplevel environment costs a
+  few milliseconds. Paying the former on every Run to avoid the latter would invert the cost
+  model. The parent tears this frame down only on a timeout or a fatal, and rebuilds it.
+
+  The reset between runs is the thing that could quietly go wrong — a binding surviving into
+  the next problem and making it pass. `node verify-problems.js --fresh` is the control: it
+  runs every problem in a virgin context and must agree with the shared-toplevel run.
+
+  Note that the engine compiles each phrase to JavaScript and evaluates it, so the app needs a
+  context where `eval` is allowed. GitHub Pages sets no CSP and this works as deployed, but a
+  `script-src` without 'unsafe-eval' would break the whole thing, silently and only in
+  production.
+-->
+<script src="./harness.js"></script>
+<script>
+const send = (msg) => parent.postMessage(msg, '*');
+
+window.onerror = (m) => send({ type: 'fatal', message: 'runner: ' + m });
+window.onunhandledrejection = (e) =>
+  send({ type: 'fatal', message: 'runner: ' + ((e.reason && e.reason.message) || e.reason) });
+
+// Not `top`: every Window already has a read-only `top` property, and a top-level `let top`
+// in a browser context is a redeclaration error that kills the whole script.
+let toplevel = null;
+
+window.addEventListener('message', (e) => {
+  const { type, id, solution, tests } = e.data || {};
+  if (type !== 'run' || !toplevel) return;
+  const started = performance.now();
+  try {
+    runProblem(toplevel, solution, tests, (event) =>
+      send({ ...event, id, ms: Math.round(performance.now() - started) }));
+  } catch (err) {
+    send({ type: 'fatal', id, message: 'runner: ' + (err && err.message ? err.message : err) });
+  }
+});
+
+// The bundle is big enough that loading it is worth reporting on: without this the app would
+// sit on "Ready." for half a second on a cold start with nothing to say for itself.
+const script = document.createElement('script');
+script.src = './vendor/ocaml-toplevel.js';
+script.onerror = () => send({ type: 'fatal', message: 'failed to load the OCaml toplevel' });
+script.onload = () => {
+  const started = performance.now();
+  try {
+    toplevel = window.OCamlTop;
+    toplevel.initialize();
+    send({ type: 'ready', ms: Math.round(performance.now() - started) });
+  } catch (err) {
+    send({ type: 'fatal', message: 'toplevel failed to start: ' + err });
+  }
+};
+document.head.append(script);
+</script>

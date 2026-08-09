@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>OCaml Practice</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --line: #262b36; --ink: #e6e9ef;
+    --dim: #8b93a5; --pass: #3ecf8e; --fail: #ff6b6b; --accent: #b07cff;
+    font-size: 16px; /* never below 16px: iOS zooms the page on focus otherwise */
+  }
+  * { box-sizing: border-box; }
+  /* Several panes below set `display: grid`, which outranks the UA stylesheet's rule for the
+     hidden attribute — without this the path list renders above every exercise. */
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 1rem/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    display: flex; gap: .75rem; align-items: center; padding: .6rem .9rem;
+    border-bottom: 1px solid var(--line); background: var(--panel);
+    position: sticky; top: 0; z-index: 10;
+  }
+  h1 { font-size: 1rem; margin: 0; font-weight: 600; letter-spacing: .01em;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  select, button {
+    font: inherit; color: var(--ink); background: #222733;
+    border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .7rem;
+  }
+  button { -webkit-tap-highlight-color: transparent; }
+  #run {
+    background: var(--accent); color: #14121a; border: none; font-weight: 650;
+    padding: .45rem 1.1rem; margin-left: auto;
+  }
+  #run:disabled { opacity: .5; }
+  #back { flex: none; }
+  main { padding: .9rem; display: grid; gap: .9rem; max-width: 72rem; margin: 0 auto; }
+  #path-view, #work-grid:not(.two-pane) { max-width: 60rem; width: 100%; margin: 0 auto; }
+  .blurb { color: var(--dim); font-size: .9rem; margin: 0; }
+  #progress { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* --- path view ----------------------------------------------------------- */
+  #path-view { display: grid; gap: .9rem; }
+  .intro { color: var(--dim); font-size: .9rem; margin: 0 0 .2rem; }
+  .lesson {
+    background: var(--panel); border: 1px solid var(--line); border-radius: .7rem;
+    padding: .8rem .9rem; display: grid; gap: .55rem;
+  }
+  .lesson.done { border-color: #2c4c3e; }
+  .lesson-head { display: flex; gap: .6rem; align-items: baseline; }
+  .lesson-head h2 { font-size: .98rem; margin: 0; font-weight: 620; }
+  .lesson-num { color: var(--dim); font-variant-numeric: tabular-nums; font-size: .85rem; }
+  .lesson-count { margin-left: auto; color: var(--dim); font-size: .8rem;
+                  font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .chips button { font-size: .85rem; padding: .3rem .6rem; }
+  .chips button.solved { border-color: #2c4c3e; color: var(--pass); }
+  .chips button.start { background: #2a2440; border-color: #43356b; color: #d9c8ff; }
+
+  /* --- prose --------------------------------------------------------------- */
+  #prose-pane { display: grid; gap: .6rem; align-content: start; }
+  .prose-head { display: flex; align-items: center; gap: .6rem; }
+  .prose-head span { color: var(--dim); font-size: .8rem; text-transform: uppercase;
+                     letter-spacing: .06em; }
+  .prose-head button { margin-left: auto; font-size: .8rem; padding: .25rem .55rem; }
+  .blocks { display: grid; gap: .7rem; }
+  .blocks p, .aside p { margin: 0; }
+  /* Selectors are on the block classes rather than on `.blocks`, so a block renders the same
+     whether it lands in lesson prose or in an exercise aside. */
+  pre.frag, pre.sample {
+    white-space: pre-wrap; word-break: break-word; margin: 0;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem; line-height: 1.5;
+    background: #12151c; border: 1px solid var(--line); border-radius: .5rem; padding: .6rem .7rem;
+  }
+  pre.sample { border-left: 3px solid var(--accent); }
+  /* Figures are drawn with spaces, so they must not wrap — a wrapped diagram is worse than no
+     diagram. Anything too wide for the pane scrolls instead. */
+  pre.figure {
+    white-space: pre; overflow-x: auto; margin: 0; color: var(--dim);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .82rem; line-height: 1.45;
+    background: #12151c; border: 1px dashed var(--line); border-radius: .5rem; padding: .7rem;
+  }
+  .tip {
+    margin: 0; font-size: .88rem; color: #d8cdf2;
+    background: #1c1830; border: 1px solid #372b57; border-left: 3px solid var(--accent);
+    border-radius: .5rem; padding: .6rem .7rem;
+  }
+  .aside {
+    background: #16202a; border: 1px solid #26394a; border-left: 3px solid #5aa9e6;
+    border-radius: .5rem; padding: .6rem .7rem; display: grid; gap: .5rem; font-size: .92rem;
+  }
+
+  /* --- editor -------------------------------------------------------------- */
+  #editor-pane { display: grid; gap: .7rem; align-content: start; min-width: 0; }
+  /* Symbol row: iPadOS buries | -> ;; := behind several keyboard taps. */
+  .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .syms button { padding: .35rem .6rem; font-family: ui-monospace, Menlo, monospace; min-width: 2.2rem; }
+  textarea {
+    width: 100%; min-height: 15rem; padding: .75rem; color: var(--ink);
+    background: var(--panel); border: 1px solid var(--line); border-radius: .6rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 1rem;
+    line-height: 1.45; resize: vertical; tab-size: 2;
+  }
+  /* CodeMirror brings its own theme (see editor/src/editor.js); this only has to stop the
+     editor from forcing the grid column wider than the screen. */
+  #cm-host { min-width: 0; }
+  #cm-host .cm-editor { max-width: 100%; }
+  #results { display: grid; gap: .35rem; }
+  .t { display: flex; gap: .55rem; padding: .5rem .65rem; border-radius: .45rem;
+       background: var(--panel); border-left: 3px solid var(--line); font-size: .9rem; }
+  .t.pass { border-left-color: var(--pass); }
+  .t.fail { border-left-color: var(--fail); }
+  .t .msg { color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: .82rem; }
+  pre.diag {
+    white-space: pre-wrap; word-break: break-word; background: #1a1214;
+    border: 1px solid #40222a; color: #ffb4b4; padding: .7rem; border-radius: .5rem;
+    font-family: ui-monospace, Menlo, monospace; font-size: .8rem; margin: 0;
+  }
+  #status { color: var(--dim); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+  /* --- step navigation ----------------------------------------------------- */
+  #work-grid { display: grid; gap: .9rem; }
+  .nav { display: flex; align-items: center; gap: .7rem; padding-top: .3rem;
+         max-width: 60rem; width: 100%; margin: 0 auto; }
+  #stepcount { color: var(--dim); font-size: .8rem; font-variant-numeric: tabular-nums; }
+  #continue { margin-left: auto; background: var(--accent); color: #14121a; border: none;
+              font-weight: 650; padding: .5rem 1.2rem; }
+  #prev:disabled { opacity: .4; }
+  details summary { cursor: pointer; color: var(--dim); font-size: .9rem; }
+  #picker { margin-top: .6rem; width: 100%; }
+
+  /* Two panes only when there is genuinely room — an exercise on a landscape iPad. */
+  @media (min-width: 60rem) {
+    #work-grid.two-pane { grid-template-columns: minmax(17rem, 22rem) 1fr; align-items: start; }
+  }
+  /* The header gets tight on a narrow iPad split view; let it wrap rather than overflow. */
+  @media (max-width: 34rem) {
+    header { flex-wrap: wrap; }
+    #run { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <button id="back" hidden>‹ Path</button>
+  <h1 id="title">OCaml Practice</h1>
+  <span id="progress"></span>
+  <button id="run" hidden>Run tests</button>
+</header>
+
+<main>
+  <section id="path-view">
+    <p class="intro">Work through the path in order, or jump straight to any exercise.</p>
+    <div id="lessons"></div>
+    <details id="all-problems">
+      <summary>All problems</summary>
+      <select id="picker" aria-label="Problem"></select>
+    </details>
+  </section>
+
+  <section id="work-view" hidden>
+    <div id="work-grid">
+      <div id="prose-pane">
+        <div class="prose-head" id="prose-head" hidden>
+          <span id="prose-label">Brief</span>
+          <button id="prose-toggle">Hide</button>
+        </div>
+        <div id="prose"></div>
+      </div>
+      <div id="editor-pane" hidden>
+        <div class="syms" id="syms"></div>
+        <div id="cm-host" hidden></div>
+        <!-- The fallback editor. Hidden once CodeMirror mounts, and the only editor under
+             ?editor=plain or if the bundle fails to load. -->
+        <textarea id="code" spellcheck="false" autocorrect="off" autocapitalize="off"
+                  autocomplete="off" translate="no"></textarea>
+        <div id="status">Ready.</div>
+        <div id="results"></div>
+        <pre class="diag" id="diag" hidden></pre>
+      </div>
+    </div>
+    <div class="nav">
+      <button id="prev">Previous</button>
+      <span id="stepcount"></span>
+      <button id="continue">Continue</button>
+    </div>
+  </section>
+</main>
+
+<script src="./problems.js"></script>
+<script src="./lessons.js"></script>
+<script src="./harness.js"></script>
+<script>
+// Bump when runner.html changes, so the HTTP cache can't serve a stale runner.
+const APP_VERSION = '6';
+const $ = (id) => document.getElementById(id);
+const picker = $('picker'), codeArea = $('code'), results = $('results'),
+      diag = $('diag'), status = $('status'), runBtn = $('run');
+
+// Overridable (?timeout=600) — handy when measuring on a slow device.
+const RUN_TIMEOUT_MS = (Number(new URLSearchParams(location.search).get('timeout')) || 60) * 1000;
+const storageKey = (slug) => 'ml-practice:' + slug;
+let current = PROBLEMS[0];
+
+// --- editor ------------------------------------------------------------------
+// Everything below talks to `editor`, never to a textarea or to CodeMirror directly, so the
+// two implementations stay interchangeable. Assigned during boot; see createEditor().
+let editor;
+// Whether the editor is currently showing marks from a failed run, so an edit or a new run
+// doesn't dispatch a pointless clear on every keystroke.
+let showingDiagnostics = false;
+
+// The fallback editor: a textarea has nowhere to put diagnostics, and no notion of a
+// programmatic vs. typed change, but it is always available.
+function plainEditor(el) {
+  return {
+    getValue: () => el.value,
+    setValue(text) { el.value = text; },
+    insert(text) {
+      const { selectionStart: from, selectionEnd: to } = el;
+      el.setRangeText(text, from, to, 'end');
+      el.focus();
+    },
+    focus: () => el.focus(),
+    setDiagnostics() {},
+    clearDiagnostics() {},
+  };
+}
+
+const saveCode = () => localStorage.setItem(storageKey(current.slug), editor.getValue());
+
+// The idle status line. Held in a variable because boot is asynchronous now: the caveats
+// below (no https, no CodeMirror) are discovered after the first problem has been rendered,
+// and load() would otherwise overwrite them on every step.
+let readyNote = 'Ready.';
+
+// Marks describe the code as it was when it was run, so the first edit retires them.
+function onEdit() {
+  saveCode();
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
+}
+
+const SPINE = flattenSpine();
+const PROBLEM_BY_SLUG = new Map(PROBLEMS.map((p) => [p.slug, p]));
+// Every problem sits somewhere on the spine, so the flat picker and the path can share one
+// navigation path rather than growing a second "just this problem" mode.
+const SPINE_INDEX_BY_SLUG = new Map();
+SPINE.forEach((entry, i) => {
+  if (entry.step.kind === 'exercise') SPINE_INDEX_BY_SLUG.set(entry.step.slug, i);
+});
+
+let cursor = 0;
+
+// Group the dropdown by tier so the list stays navigable as the set grows.
+let currentGroup = null;
+PROBLEMS.forEach((p, i) => {
+  if (p.tier !== currentGroup) {
+    currentGroup = p.tier;
+    const g = document.createElement('optgroup');
+    g.label = p.tier;
+    picker.append(g);
+  }
+  picker.lastElementChild.append(new Option(p.title, i));
+});
+
+function load(problem) {
+  current = problem;
+  editor.setValue(localStorage.getItem(storageKey(problem.slug)) ?? problem.stub);
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
+  results.innerHTML = '';
+  diag.hidden = true;
+  status.textContent = readyNote;
+  ensureRunner();
+}
+picker.onchange = () => goTo(SPINE_INDEX_BY_SLUG.get(PROBLEMS[picker.value].slug));
+
+// --- solved tracking ---------------------------------------------------------
+const SOLVED_KEY = 'ml-practice:solved';
+const readSolved = () => { try { return new Set(JSON.parse(localStorage.getItem(SOLVED_KEY)) || []); } catch { return new Set(); } };
+
+function refreshSolvedMarks() {
+  const solved = readSolved();
+  for (const opt of picker.querySelectorAll('option')) {
+    const p = PROBLEMS[opt.value];
+    opt.textContent = (solved.has(p.slug) ? '✓ ' : '') + p.title;
+  }
+  $('progress').textContent = `${solved.size} / ${PROBLEMS.length} solved`;
+  renderPath();
+}
+
+function markSolved(slug) {
+  const solved = readSolved();
+  if (solved.has(slug)) return;
+  solved.add(slug);
+  localStorage.setItem(SOLVED_KEY, JSON.stringify([...solved]));
+  refreshSolvedMarks();
+}
+// CodeMirror reports its own edits through onChange; this covers the textarea fallback.
+codeArea.addEventListener('input', onEdit);
+
+// --- prose rendering ---------------------------------------------------------
+// Blocks are built as DOM nodes with textContent, so lesson prose can never inject markup.
+// The five block types are documented in lessons.js; `sample` and `code` differ only in that
+// verify-lessons.js compiles the former.
+const BLOCK_TAG = { p: 'p', tip: 'p', code: 'pre', sample: 'pre', figure: 'pre' };
+const BLOCK_CLASS = { tip: 'tip', code: 'frag', sample: 'sample', figure: 'figure' };
+
+function renderBlocks(blocks, className = 'blocks') {
+  const wrap = document.createElement('div');
+  wrap.className = className;
+  for (const block of blocks || []) {
+    const kind = Object.keys(BLOCK_TAG).find((k) => k in block);
+    if (!kind) continue;
+    const el = document.createElement(BLOCK_TAG[kind]);
+    if (BLOCK_CLASS[kind]) el.className = BLOCK_CLASS[kind];
+    // Snippets are authored with a trailing newline so the source reads cleanly; a <pre> would
+    // render it as a blank last line.
+    el.textContent = kind === 'p' || kind === 'tip' ? block[kind] : block[kind].replace(/\n+$/, '');
+    wrap.append(el);
+  }
+  return wrap;
+}
+
+// --- path view ---------------------------------------------------------------
+function renderPath() {
+  const solved = readSolved();
+  const host = $('lessons');
+  host.innerHTML = '';
+
+  LESSONS.forEach((lesson, li) => {
+    const exercises = lesson.steps.filter((s) => s.kind === 'exercise');
+    const done = exercises.filter((s) => solved.has(s.slug)).length;
+
+    const card = document.createElement('section');
+    card.className = 'lesson' + (done === exercises.length ? ' done' : '');
+
+    const head = document.createElement('div');
+    head.className = 'lesson-head';
+    const num = document.createElement('span');
+    num.className = 'lesson-num';
+    num.textContent = li + 1;
+    const h2 = document.createElement('h2');
+    h2.textContent = lesson.title;
+    const count = document.createElement('span');
+    count.className = 'lesson-count';
+    count.textContent = `${done} / ${exercises.length}`;
+    head.append(num, h2, count);
+
+    const blurb = document.createElement('p');
+    blurb.className = 'blurb';
+    blurb.textContent = lesson.blurb;
+
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    const start = document.createElement('button');
+    start.className = 'start';
+    start.textContent = done ? 'Read again' : 'Start';
+    start.onclick = () => goTo(SPINE.findIndex((s) => s.lessonId === lesson.id));
+    chips.append(start);
+
+    for (const step of exercises) {
+      const problem = PROBLEM_BY_SLUG.get(step.slug);
+      const chip = document.createElement('button');
+      const isSolved = solved.has(step.slug);
+      if (isSolved) chip.className = 'solved';
+      chip.textContent = (isSolved ? '✓ ' : '') + problem.title;
+      chip.onclick = () => goTo(SPINE_INDEX_BY_SLUG.get(step.slug));
+      chips.append(chip);
+    }
+
+    card.append(head, blurb, chips);
+    host.append(card);
+  });
+}
+
+// --- work view ---------------------------------------------------------------
+const CURSOR_KEY = 'ml-practice:cursor';
+const COLLAPSED_KEY = 'ml-practice:prose-collapsed';
+const readCollapsed = () => { try { return new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY)) || []); } catch { return new Set(); } };
+
+function setCollapsed(key, collapsed) {
+  const set = readCollapsed();
+  if (collapsed) set.add(key); else set.delete(key);
+  localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set]));
+}
+
+function applyCollapse(key) {
+  const collapsed = readCollapsed().has(key);
+  $('prose').hidden = collapsed;
+  $('prose-toggle').textContent = collapsed ? 'Show' : 'Hide';
+}
+
+function showPath() {
+  // Clearing the cursor keeps resume honest: a stored cursor means "you were mid-step", so
+  // finishing the path or tapping back returns you here on the next launch too.
+  localStorage.removeItem(CURSOR_KEY);
+  $('path-view').hidden = false;
+  $('work-view').hidden = true;
+  $('back').hidden = true;
+  runBtn.hidden = true;
+  $('title').textContent = 'OCaml Practice';
+  renderPath();
+}
+
+function goTo(index) {
+  if (index == null || index < 0 || index >= SPINE.length) return showPath();
+  cursor = index;
+  const entry = SPINE[cursor];
+  const { step, key, lessonTitle } = entry;
+  localStorage.setItem(CURSOR_KEY, key);
+
+  $('path-view').hidden = true;
+  $('work-view').hidden = false;
+  $('back').hidden = false;
+  $('title').textContent = lessonTitle;
+
+  const prose = $('prose');
+  prose.innerHTML = '';
+  const isExercise = step.kind === 'exercise';
+
+  if (isExercise) {
+    const problem = PROBLEM_BY_SLUG.get(step.slug);
+    load(problem);
+    $('title').textContent = problem.title;
+    prose.append(renderBlocks([{ p: problem.blurb }]));
+    if (step.aside) prose.append(renderBlocks(step.aside, 'aside'));
+    $('prose-head').hidden = false;
+    $('prose-label').textContent = 'Brief';
+    applyCollapse(key);
+  } else {
+    // A read step is entirely prose, so there is nothing to collapse it into.
+    $('prose-head').hidden = true;
+    prose.hidden = false;
+    prose.append(renderBlocks(step.blocks));
+  }
+
+  $('editor-pane').hidden = !isExercise;
+  runBtn.hidden = !isExercise;
+  $('work-grid').classList.toggle('two-pane', isExercise);
+
+  $('prev').disabled = cursor === 0;
+  $('stepcount').textContent = `${cursor + 1} / ${SPINE.length}`;
+  $('continue').textContent = cursor === SPINE.length - 1 ? 'Finish' : 'Continue';
+  window.scrollTo(0, 0);
+}
+
+$('back').onclick = showPath;
+$('prev').onclick = () => goTo(cursor - 1);
+// Always advances, even on an unsolved exercise — on a plane you want to skip a hard one
+// rather than be trapped by it. The path view is where unfinished work stays visible.
+$('continue').onclick = () => goTo(cursor + 1);
+$('prose-toggle').onclick = () => {
+  const key = SPINE[cursor].key;
+  setCollapsed(key, !$('prose').hidden);
+  applyCollapse(key);
+};
+
+// --- test runner -------------------------------------------------------------
+// The engine hands back positions structurally — line, column and end position, straight from
+// the compiler — so there is nothing to parse out of a message here. That is what replaced the
+// Haskell version's two location regexes, its FATAL pattern, its 400 ms settle timer and its
+// done sentinel all at once: a run is a request and a response, and "finished" is a message
+// rather than an inference from output having stopped.
+//
+// The frame is created once and kept. See runner.html for why it is an iframe and not a
+// Worker, and why it outlives a single run.
+let frame = null;
+let frameReady = false;
+let pendingRun = null;   // a run asked for while the toplevel was still booting
+let active = null;       // the run in flight: { id, started, timer, noise, cards, failed }
+let runSeq = 0;
+
+function teardownRunner() {
+  frame?.remove();
+  frame = null;
+  frameReady = false;
+}
+
+// Called when an exercise opens, not when Run is pressed, so the half-second of parsing the
+// toplevel is spent while the learner is still reading the brief.
+function ensureRunner() {
+  if (frame) return;
+  frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.src = './runner.html?v=' + APP_VERSION;
+  document.body.append(frame);
+}
+
+function finishRun(note) {
+  if (!active) return;
+  clearTimeout(active.timer);
+  const secs = ((performance.now() - active.started) / 1000).toFixed(1);
+  status.textContent = `${note} · ${secs}s`;
+  if (active.noise.length) { diag.hidden = false; diag.textContent = active.noise.join('\n'); }
+  runBtn.disabled = false;
+  active = null;
+}
+
+function startRun({ id, solution, tests }) {
+  status.textContent = 'Running…';
+  frame.contentWindow.postMessage({ type: 'run', id, solution, tests }, '*');
+}
+
+function runTests() {
+  // Snapshot the code now: the run is asynchronous and the learner can keep typing.
+  const solution = editor.getValue();
+  const tests = current.tests;
+  results.innerHTML = '';
+  diag.hidden = true; diag.textContent = '';
+  if (showingDiagnostics) { editor.clearDiagnostics(); showingDiagnostics = false; }
+  runBtn.disabled = true;
+
+  const id = ++runSeq;
+  active = {
+    id,
+    started: performance.now(),
+    noise: [],
+    cards: 0,
+    failed: 0,
+    // A runaway program cannot be interrupted from outside, so the frame is destroyed and the
+    // next run pays for a cold start. That is the price of the kill switch.
+    timer: setTimeout(() => {
+      teardownRunner();
+      finishRun('Timed out — infinite loop?');
+    }, RUN_TIMEOUT_MS),
+  };
+
+  ensureRunner();
+  if (frameReady) startRun({ id, solution, tests });
+  else { pendingRun = { id, solution, tests }; status.textContent = 'Starting the toplevel…'; }
+}
+
+function addCard({ name, pass, detail }) {
+  const el = document.createElement('div');
+  el.className = 't ' + (pass ? 'pass' : 'fail');
+  el.innerHTML = `<span>${pass ? '✅' : '❌'}</span><span>${escapeHtml(name)}
+    ${detail ? `<div class="msg">${escapeHtml(detail)}</div>` : ''}</span>`;
+  results.append(el);
+}
+
+window.addEventListener('message', ({ source, data }) => {
+  if (!frame || source !== frame.contentWindow || !data) return;
+
+  if (data.type === 'ready') {
+    frameReady = true;
+    if (pendingRun) { const run = pendingRun; pendingRun = null; startRun(run); }
+    return;
+  }
+  // Anything from a run we have already given up on — a frame that was torn down and whose
+  // last messages are still in flight.
+  if (active === null || data.id !== active.id) return;
+
+  if (data.type === 'fatal') {
+    active.noise.push(data.message);
+    finishRun('Runner failed');
+    teardownRunner();
+    return;
+  }
+
+  if (data.type === 'test') {
+    active.cards++;
+    if (!data.pass) active.failed++;
+    addCard(data);
+    return;
+  }
+
+  if (data.type !== 'done') return;
+
+  if (data.diagnostics?.length) {
+    editor.setDiagnostics(data.diagnostics.map((d) => ({ ...d, message: 'Error here' })));
+    showingDiagnostics = true;
+  }
+  if (data.text) active.noise.push(data.text);
+
+  // `not-implemented` is every test failing with the stub's own `failwith "implement me"`,
+  // which is not a mistake worth reporting as one.
+  const note = {
+    'compile-error': 'Compile error',
+    'runtime-error': 'Runtime error',
+    'not-implemented': 'Not implemented yet',
+  }[data.status];
+  if (note) return finishRun(note);
+
+  if (!active.failed && active.cards) markSolved(current.slug);
+  finishRun(active.failed ? `${active.failed} failing` : `All ${active.cards} passing 🎉`);
+});
+
+const escapeHtml = (s) => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+runBtn.onclick = runTests;
+
+// --- iPad symbol toolbar -----------------------------------------------------
+// Still worth having with a hardware keyboard attached — the iPad gets undocked, and then
+// iPadOS buries | -> ;; := behind several taps. Symbols only: `fun`, `match` and
+// `with` are plain letters the soft keyboard already has.
+for (const s of ['->', '|', '|>', '::', '@', ';', ';;', ':=', '!', '()', '[]', '"', '_', "'", '<-', 'Tab']) {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.onmousedown = b.ontouchstart = (e) => {
+    e.preventDefault(); // keep the keyboard up and the caret where it is
+    editor.insert(s === 'Tab' ? '  ' : s);
+    saveCode();
+  };
+  $('syms').append(b);
+}
+
+// --- start -------------------------------------------------------------------
+const loadScript = (src) => new Promise((resolve, reject) => {
+  const el = document.createElement('script');
+  el.src = src;
+  el.onload = resolve;
+  el.onerror = () => reject(new Error(`failed to load ${src}`));
+  document.head.append(el);
+});
+
+// CodeMirror is the editor; the textarea is the parachute. ?editor=plain skips the bundle
+// entirely, and any failure to load or mount falls back rather than leaving the learner with
+// no editor at all — which, at 30,000 feet, would be the end of the session.
+async function createEditor() {
+  if (new URLSearchParams(location.search).get('editor') === 'plain') return plainEditor(codeArea);
+  try {
+    await loadScript('./vendor/codemirror.js');
+    const handle = window.OCamlEditor.mount({
+      parent: $('cm-host'),
+      initialValue: codeArea.value,
+      onChange: onEdit,
+      onRun: () => { if (!runBtn.hidden && !runBtn.disabled) runTests(); },
+    });
+    codeArea.hidden = true;
+    $('cm-host').hidden = false;
+    return handle;
+  } catch {
+    readyNote = 'Ready. (Plain editor — the code editor failed to load.)';
+    status.textContent = readyNote;
+    return plainEditor(codeArea);
+  }
+}
+
+createEditor().then((handle) => {
+  editor = handle;
+  refreshSolvedMarks();
+  // Resume where we left off. The cursor is stored as a step key rather than an index so that
+  // editing lessons.js moves the learner to the right step instead of an arbitrary one.
+  const savedKey = localStorage.getItem(CURSOR_KEY);
+  const savedIndex = savedKey ? SPINE.findIndex((s) => s.key === savedKey) : -1;
+  if (savedIndex >= 0) goTo(savedIndex); else showPath();
+});
+
+// Offline caching needs a secure context: over plain http on a LAN IP both APIs are absent
+// (a bare `caches` reference would even throw), so everything here is guarded. The app itself
+// runs fine without them — you just don't get offline until it's served over https.
+const swSupported = 'serviceWorker' in navigator && typeof window.caches !== 'undefined';
+
+// ?nosw=1 skips (and tears down) the offline cache, which otherwise serves a stale app
+// during development.
+if (new URLSearchParams(location.search).has('nosw')) {
+  navigator.serviceWorker?.getRegistrations().then(rs => rs.forEach(r => r.unregister()));
+  window.caches?.keys().then(ks => ks.forEach(k => window.caches.delete(k)));
+} else if (swSupported) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+} else {
+  readyNote = 'Ready. (No offline cache — needs https.)';
+  status.textContent = readyNote;
+}
+</script>
+</body>
+</html>
