@@ -20,9 +20,10 @@ Solutions persist in `localStorage` per problem, and a problem is ticked once al
 The problems are also arranged into a **teaching path** of nine lessons (`web/lessons.js`) —
 a concept spine that explains folds, laziness, `Maybe` and the rest before handing you the
 exercise that needs them, with pattern notes on the few problems that teach an approach rather
-than a language feature. Every lesson code example is compiled against the shipped MicroHs wasm
-by `verify-lessons.js`, so nothing in the prose can fail to build on the device. The flat
-picker survives as "All problems" on the path screen.
+than a language feature. Each lesson is two substantial reading steps that interleave prose,
+code and monospace diagrams, then its exercises. Every code sample is compiled against the
+shipped MicroHs wasm by `verify-lessons.js`, so nothing in the prose can fail to build on the
+device. The flat picker survives as "All problems" on the path screen.
 
 ## The editor
 
@@ -78,7 +79,7 @@ mode is synchronous, gives clean stdout, and needs no terminal emulator.
 
 ```bash
 node verify-problems.js   # all 26 problems vs reference solutions (~2 min) — keep this green
-node verify-lessons.js    # lesson slugs resolve, all 24 examples compile (~90 s)
+node verify-lessons.js    # lesson slugs resolve, all 28 samples compile (~2 min)
 node check-assets.js      # every precached asset exists (instant)
 node runner-test.js       # end-to-end: 5 passing, 1 deliberate failure
 node bench.js             # timings
@@ -91,10 +92,18 @@ importantly, non-terminating test expressions — that is how the original sieve
 (`take 5 (filter even primes)`, which hangs forever) was caught. A new problem also has to be
 placed in a lesson: `verify-lessons.js` fails on any problem that is in no lesson.
 
-**Adding or editing a lesson**: edit `web/lessons.js`, then run `verify-lessons.js`. Anything
-you want proven to compile goes in an `example` step — those are wrapped and run against the
-real MicroHs wasm. `{ code }` prose blocks are *not* compiled, so keep them to type signatures
-and fragments that could not stand alone anyway.
+**Adding or editing a lesson**: edit `web/lessons.js`, then run `verify-lessons.js`. A step is
+either `read` (prose) or `exercise` (a problem by slug); code is a *block* inside a step's
+`blocks`, not a step of its own, so prose can introduce a snippet instead of only following it.
+Anything you want proven to compile goes in a `{ sample }` block — those are wrapped and run
+against the real MicroHs wasm. `{ code }` is an uncompiled fragment (keep it to type signatures
+and expression sketches), and `{ figure }` is a monospace diagram, rejected if any line is too
+wide for the pane it renders in.
+
+Compiling is not correctness. A `{ sample }` can build and still teach the wrong thing — an
+alphabet-shift snippet guarded on `isAlpha` but doing lowercase-relative arithmetic passed the
+verifier for weeks while silently mangling every capital letter. Reason through the edge cases
+by hand too.
 
 **Adding a file to `web/`**: add it to `ASSETS` in `web/sw.js`, bump `CACHE`, and run
 `check-assets.js`. `addAll` rejects atomically, so one missing entry leaves the app with no
@@ -178,8 +187,8 @@ Line and column on everything, including runtime `error` calls. Terser than GHC,
 both risks that made this project uncertain: peak memory (MicroHs holds up on-device, including
 the deepest-recursion problem, the sieve) and offline caching.
 
-**Lessons and narrative navigation are done** (`web/lessons.js`): nine lessons, 72 steps,
-all 26 problems placed, 24 compile-verified examples.
+**Lessons and narrative navigation are done** (`web/lessons.js`): nine lessons, 43 steps,
+all 26 problems placed, 28 compile-verified samples and 7 diagrams.
 
 **The editor is done** (`editor/` → `web/vendor/codemirror.js`): CodeMirror 6 with Haskell
 highlighting, hand-written indentation, and mhs diagnostics marked on the line they refer to.

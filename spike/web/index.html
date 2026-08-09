@@ -71,14 +71,23 @@
                      letter-spacing: .06em; }
   .prose-head button { margin-left: auto; font-size: .8rem; padding: .25rem .55rem; }
   .blocks { display: grid; gap: .7rem; }
-  .blocks p { margin: 0; }
-  .blocks .frag, pre.sample {
+  .blocks p, .aside p { margin: 0; }
+  /* Selectors are on the block classes rather than on `.blocks`, so a block renders the same
+     whether it lands in lesson prose or in an exercise aside. */
+  pre.frag, pre.sample {
     white-space: pre-wrap; word-break: break-word; margin: 0;
     font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem; line-height: 1.5;
     background: #12151c; border: 1px solid var(--line); border-radius: .5rem; padding: .6rem .7rem;
   }
   pre.sample { border-left: 3px solid var(--accent); }
-  .blocks .tip {
+  /* Figures are drawn with spaces, so they must not wrap — a wrapped diagram is worse than no
+     diagram. Anything too wide for the pane scrolls instead. */
+  pre.figure {
+    white-space: pre; overflow-x: auto; margin: 0; color: var(--dim);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .82rem; line-height: 1.45;
+    background: #12151c; border: 1px dashed var(--line); border-radius: .5rem; padding: .7rem;
+  }
+  .tip {
     margin: 0; font-size: .88rem; color: #d8cdf2;
     background: #1c1830; border: 1px solid #372b57; border-left: 3px solid var(--accent);
     border-radius: .5rem; padding: .6rem .7rem;
@@ -296,23 +305,22 @@ codeArea.addEventListener('input', onEdit);
 
 // --- prose rendering ---------------------------------------------------------
 // Blocks are built as DOM nodes with textContent, so lesson prose can never inject markup.
+// The five block types are documented in lessons.js; `sample` and `code` differ only in that
+// verify-lessons.js compiles the former.
+const BLOCK_TAG = { p: 'p', tip: 'p', code: 'pre', sample: 'pre', figure: 'pre' };
+const BLOCK_CLASS = { tip: 'tip', code: 'frag', sample: 'sample', figure: 'figure' };
+
 function renderBlocks(blocks, className = 'blocks') {
   const wrap = document.createElement('div');
   wrap.className = className;
   for (const block of blocks || []) {
-    let el;
-    if ('p' in block) {
-      el = document.createElement('p');
-      el.textContent = block.p;
-    } else if ('tip' in block) {
-      el = document.createElement('p');
-      el.className = 'tip';
-      el.textContent = block.tip;
-    } else {
-      el = document.createElement('pre');
-      el.className = 'frag';
-      el.textContent = block.code;
-    }
+    const kind = Object.keys(BLOCK_TAG).find((k) => k in block);
+    if (!kind) continue;
+    const el = document.createElement(BLOCK_TAG[kind]);
+    if (BLOCK_CLASS[kind]) el.className = BLOCK_CLASS[kind];
+    // Snippets are authored with a trailing newline so the source reads cleanly; a <pre> would
+    // render it as a blank last line.
+    el.textContent = kind === 'p' || kind === 'tip' ? block[kind] : block[kind].replace(/\n+$/, '');
     wrap.append(el);
   }
   return wrap;
@@ -425,15 +433,9 @@ function goTo(index) {
     $('prose-label').textContent = 'Brief';
     applyCollapse(key);
   } else {
-    // Read and example steps are entirely prose, so there is nothing to collapse them into.
+    // A read step is entirely prose, so there is nothing to collapse it into.
     $('prose-head').hidden = true;
     prose.hidden = false;
-    if (step.kind === 'example') {
-      const pre = document.createElement('pre');
-      pre.className = 'sample';
-      pre.textContent = step.code.trimEnd();
-      prose.append(pre);
-    }
     prose.append(renderBlocks(step.blocks));
   }
 

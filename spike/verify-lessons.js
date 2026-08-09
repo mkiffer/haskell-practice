@@ -1,6 +1,10 @@
-// Every lesson must point at problems that exist, and every lesson example must actually
+// Every lesson must point at problems that exist, and every `sample` block must actually
 // compile under the MicroHs wasm the app ships. A lesson snippet that does not compile is
 // otherwise discovered at 30,000 feet.
+//
+// Note what this does *not* prove: a sample can compile and still teach the wrong thing. Check
+// the semantics by hand — that is how an alphabet-shift snippet that silently mangled every
+// uppercase letter survived a green run.
 //
 // Deliberately separate from verify-problems.js, which stays the harness regression gate.
 const fs = require('fs');
@@ -21,7 +25,7 @@ const { PROBLEMS } = evalScript('web/problems.js', ['PROBLEMS']);
 const { LESSONS, flattenSpine } = evalScript('web/lessons.js', ['LESSONS', 'flattenSpine']);
 
 // mhs needs a `main`, and because the runtime stays alive after main returns (noExitRuntime)
-// a successful run only settles once it prints the sentinel. Examples are module bodies, so
+// a successful run only settles once it prints the sentinel. Samples are module bodies, so
 // wrap them in both. Keep WRAPPER_LINES in step with the header below.
 const WRAPPER_LINES = 2;
 const wrapExample = (code) =>
@@ -42,14 +46,40 @@ const bySlug = new Map(PROBLEMS.map((p) => [p.slug, p]));
 const referenced = new Map(); // slug -> [step keys]
 const spine = flattenSpine();
 
+// Figures are drawn with spaces and rendered `white-space: pre`, so an over-wide one scrolls
+// rather than wrapping — but scrolling a diagram sideways on an iPad is still miserable. These
+// are the widths that fit without scrolling: the full-width prose pane, and the ~22rem left-hand
+// column an aside shares with the brief on a landscape iPad.
+const FIGURE_WIDTH = 44;
+const ASIDE_FIGURE_WIDTH = 34;
+
+// Every `sample` block anywhere in the lessons, in spine order. Keyed by its position so a
+// failure names the step and the block within it.
+const samples = [];
+
+function checkBlocks(blocks, keyPrefix, figureWidth) {
+  (blocks || []).forEach((block, i) => {
+    const key = `${keyPrefix}:${i}`;
+    if ('sample' in block) {
+      if (/^main\b/m.test(block.sample)) fail(`${key}: sample defines its own main; the wrapper supplies one`);
+      samples.push({ key, code: block.sample });
+    } else if ('figure' in block) {
+      const over = block.figure.split('\n').filter((l) => l.length > figureWidth);
+      if (over.length) fail(`${key}: figure has ${over.length} line(s) wider than ${figureWidth}: ` +
+                            `"${over[0].slice(0, 60)}" (${over[0].length})`);
+    }
+  });
+}
+
 for (const { key, step } of spine) {
   if (step.kind === 'exercise') {
     if (!bySlug.has(step.slug)) fail(`${key}: no such problem "${step.slug}"`);
     if (!referenced.has(step.slug)) referenced.set(step.slug, []);
     referenced.get(step.slug).push(key);
-  } else if (step.kind === 'example') {
-    if (/^main\b/m.test(step.code)) fail(`${key}: example defines its own main; the wrapper supplies one`);
-  } else if (step.kind !== 'read') {
+    checkBlocks(step.aside, `${key}:aside`, ASIDE_FIGURE_WIDTH);
+  } else if (step.kind === 'read') {
+    checkBlocks(step.blocks, key, FIGURE_WIDTH);
+  } else {
     fail(`${key}: unknown step kind "${step.kind}"`);
   }
 }
@@ -61,20 +91,19 @@ for (const p of PROBLEMS) {
   if (!referenced.has(p.slug)) fail(`problem "${p.slug}" is in no lesson`);
 }
 
-const examples = spine.filter((s) => s.step.kind === 'example');
 console.log(`${LESSONS.length} lessons, ${spine.length} steps, ` +
-            `${referenced.size}/${PROBLEMS.length} problems placed, ${examples.length} examples\n`);
+            `${referenced.size}/${PROBLEMS.length} problems placed, ${samples.length} samples\n`);
 
-// --- examples compile --------------------------------------------------------
+// --- samples compile ---------------------------------------------------------
 (async () => {
-  for (const { key, step } of examples) {
+  for (const { key, code } of samples) {
     const r = await runMhs({
-      files: { 'Ex.hs': wrapExample(step.code) },
+      files: { 'Ex.hs': wrapExample(code) },
       args: ['-r', '-i/work', 'Ex'], timeoutMs: 90000,
     });
     const ok = r.status === 'ok';
     if (!ok) bad++;
-    console.log(`${ok ? 'OK  ' : 'BAD '} ${key.padEnd(18)} ${String(r.ms).padStart(5)}ms  status=${r.status}`);
+    console.log(`${ok ? 'OK  ' : 'BAD '} ${key.padEnd(24)} ${String(r.ms).padStart(5)}ms  status=${r.status}`);
     if (!ok) {
       for (const l of r.lines) {
         const t = String(l.t ?? '');
