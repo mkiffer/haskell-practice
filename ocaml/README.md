@@ -19,9 +19,10 @@ toplevel compiled to JavaScript by [js_of_ocaml](https://ocsigen.org/js_of_ocaml
 | Sequences & mixed practice | Fibonacci, Acronym, Armstrong, RLE, Roman Numerals, Allergies |
 
 Solutions persist in `localStorage` per problem, and a problem is ticked once all its tests
-pass. The problems are also arranged into a **teaching path** of nine lessons
+pass. The problems are also arranged into a **teaching path** of ten lessons
 (`web/lessons.js`) — a concept spine that explains folds, `option`, variants and the rest
-before handing you the exercise that needs them. Every code sample in the prose is evaluated
+before handing you the exercise that needs them, opening with an exercise-free lesson on coming
+to OCaml from Haskell. Every code sample in the prose is evaluated
 against the shipped toplevel by `verify-lessons.js`, so nothing in the prose can fail to build
 on the device.
 
@@ -124,6 +125,12 @@ python3 -m http.server 8791 --directory web
 Problems live in `web/problems.js` as data. Adding one means adding a reference solution to
 `references.js` and re-running the verifier — and putting it in a lesson, or `verify-lessons.js`
 fails.
+
+Lessons live in `web/lessons.js`, whose header comment is the authoring contract: a step is
+`read` or `exercise`, and prose is built from six typed blocks (`h`, `p`, `tip`, `code`,
+`sample`, `figure`) rather than Markdown. `verify-lessons.js` rejects a block key outside those
+six and a heading with nothing after it — the renderer silently skips what it does not
+recognise, so a typo would otherwise disappear from the page with no error anywhere.
 
 The app is served as a static directory with no build step. Two things are exceptions, both
 committed as build output:

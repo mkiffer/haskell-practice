@@ -98,7 +98,10 @@ either `read` (prose) or `exercise` (a problem by slug); code is a *block* insid
 Anything you want proven to compile goes in a `{ sample }` block — those are wrapped and run
 against the real MicroHs wasm. `{ code }` is an uncompiled fragment (keep it to type signatures
 and expression sketches), and `{ figure }` is a monospace diagram, rejected if any line is too
-wide for the pane it renders in.
+wide for the pane it renders in. `{ h }` is a subheading that breaks a long page into named
+sections; it is rejected if it is the last block in a step, since that is a section title with
+no section. A block key outside the documented six is also rejected — the renderer skips what
+it does not recognise, so a typo would otherwise vanish from the page with no error anywhere.
 
 Compiling is not correctness. A `{ sample }` can build and still teach the wrong thing — an
 alphabet-shift snippet guarded on `isAlpha` but doing lowercase-relative arithmetic passed the

@@ -8,8 +8,9 @@ one idea.
 lessons. The compiler is [MicroHs](https://github.com/augustss/MicroHs) built to WebAssembly;
 the whole app is 2.2 MB. See [spike/README.md](spike/README.md).
 
-**→ [OCaml](https://mkiffer.github.io/haskell-practice/ocaml/)** — 30 problems, 183 tests, nine
-lessons. The engine is an OCaml toplevel built to JavaScript by
+**→ [OCaml](https://mkiffer.github.io/haskell-practice/ocaml/)** — 30 problems, 183 tests, ten
+lessons, the first of which is an orientation for arriving from Haskell. The engine is an OCaml
+toplevel built to JavaScript by
 [js_of_ocaml](https://ocsigen.org/js_of_ocaml/); it is bigger, at 9.6 MB, and about ten times
 faster per run because the toplevel stays warm. See [ocaml/README.md](ocaml/README.md).
 

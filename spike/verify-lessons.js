@@ -57,9 +57,22 @@ const ASIDE_FIGURE_WIDTH = 34;
 // failure names the step and the block within it.
 const samples = [];
 
+// The renderer picks a block's kind by looking for a known key and skips the block entirely if
+// it finds none, so a misspelled key is not an error anywhere — it is a paragraph that silently
+// never appears. This is the only thing that catches that.
+const BLOCK_KEYS = new Set(['h', 'p', 'tip', 'code', 'sample', 'figure']);
+
 function checkBlocks(blocks, keyPrefix, figureWidth) {
   (blocks || []).forEach((block, i) => {
     const key = `${keyPrefix}:${i}`;
+    const known = Object.keys(block).filter((k) => BLOCK_KEYS.has(k));
+    if (known.length === 0) {
+      fail(`${key}: block has no known key (has ${Object.keys(block).join(', ') || 'nothing'})`);
+    }
+    // Two known keys is also a bug: the renderer takes whichever comes first in its own map,
+    // not whichever the author wrote first, so the block renders as a kind nobody chose.
+    if (known.length > 1) fail(`${key}: block has several kinds (${known.join(', ')})`);
+
     if ('sample' in block) {
       if (/^main\b/m.test(block.sample)) fail(`${key}: sample defines its own main; the wrapper supplies one`);
       samples.push({ key, code: block.sample });
@@ -69,6 +82,9 @@ function checkBlocks(blocks, keyPrefix, figureWidth) {
                             `"${over[0].slice(0, 60)}" (${over[0].length})`);
     }
   });
+  // A heading with nothing after it is a section title with no section.
+  const last = (blocks || [])[(blocks || []).length - 1];
+  if (last && typeof last.h === 'string') fail(`${keyPrefix}: last block is a heading, so it heads nothing`);
 }
 
 for (const { key, step } of spine) {

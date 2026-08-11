@@ -10,6 +10,16 @@
         "exec python3 -m http.server \"$PORT\" --directory /Users/mk/projects/codingPractiseIOS/spike/web"
       ],
       "port": 8791
+    },
+    {
+      "name": "ocaml",
+      "autoPort": true,
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "exec python3 -m http.server \"$PORT\" --directory /Users/mk/projects/codingPractiseIOS/ocaml/web"
+      ],
+      "port": 8792
     }
   ]
 }

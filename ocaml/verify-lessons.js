@@ -31,21 +31,37 @@ for (const p of PROBLEMS) {
   if (!seen.has(p.slug)) fail(`problem "${p.slug}" is in no lesson — it is unreachable from the path`);
 }
 
-// ---- figures ----------------------------------------------------------------
-const checkFigures = (blocks, cols, where) => {
-  for (const b of blocks || []) {
-    if (typeof b.figure !== 'string') continue;
-    for (const line of b.figure.split('\n')) {
-      if ([...line].length > cols) {
-        fail(`${where}: figure line is ${[...line].length} cols, limit is ${cols}\n       ${line}`);
+// ---- blocks -----------------------------------------------------------------
+// The renderer picks a block's kind by looking for a known key and skips the block entirely if
+// it finds none, so a misspelled key is not an error anywhere — it is a paragraph that silently
+// never appears. This is the only thing that catches that.
+const BLOCK_KEYS = new Set(['h', 'p', 'tip', 'code', 'sample', 'figure']);
+
+const checkBlocks = (blocks, cols, where) => {
+  (blocks || []).forEach((b, i) => {
+    const keys = Object.keys(b);
+    const known = keys.filter((k) => BLOCK_KEYS.has(k));
+    if (known.length === 0) fail(`${where}:${i}: block has no known key (has ${keys.join(', ') || 'nothing'})`);
+    // Two known keys is also a bug: the renderer takes whichever comes first in its own map,
+    // not whichever the author wrote first, so the block renders as a kind nobody chose.
+    if (known.length > 1) fail(`${where}:${i}: block has several kinds (${known.join(', ')})`);
+
+    if (typeof b.figure === 'string') {
+      for (const line of b.figure.split('\n')) {
+        if ([...line].length > cols) {
+          fail(`${where}:${i}: figure line is ${[...line].length} cols, limit is ${cols}\n       ${line}`);
+        }
       }
     }
-  }
+  });
+  // A heading with nothing after it is a section title with no section.
+  const last = (blocks || [])[(blocks || []).length - 1];
+  if (last && typeof last.h === 'string') fail(`${where}: last block is a heading, so it heads nothing`);
 };
 for (const { lessonId, stepIndex, step } of flattenSpine()) {
   const where = `${lessonId}:${stepIndex}`;
-  if (step.kind === 'read') checkFigures(step.blocks, PROSE_COLS, where);
-  if (step.kind === 'exercise') checkFigures(step.aside, ASIDE_COLS, where + ' aside');
+  if (step.kind === 'read') checkBlocks(step.blocks, PROSE_COLS, where);
+  if (step.kind === 'exercise') checkBlocks(step.aside, ASIDE_COLS, where + ' aside');
 }
 
 // ---- samples ----------------------------------------------------------------

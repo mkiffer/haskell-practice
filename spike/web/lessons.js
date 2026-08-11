@@ -13,6 +13,8 @@
 // Prose is typed blocks rather than Markdown — no parser, no new asset to cache, and the
 // renderer builds every block with textContent, so nothing here can inject markup:
 //
+//   { h:      '...' }  a subheading, breaking a long page into named sections. A short noun
+//                      phrase in sentence case; never the last block in a step.
 //   { p:      '...' }  a paragraph
 //   { tip:    '...' }  a callout, typically a MicroHs gotcha
 //   { code:   '...' }  an inline fragment: a type signature or an expression sketch. NOT
@@ -38,9 +40,11 @@ const LESSONS = [
     blurb: 'Type signatures, pattern matching, guards, where.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'A type, then equations' },
         { p: 'A Haskell function is usually written twice: once as a type, once as equations. The type comes first and does more work than you expect — it is the thing you design, and the equations follow from it.' },
         { code: 'twoFer :: Maybe String -> String' },
         { p: 'That signature says the input may or may not be there, and the output always is. Before writing any code you already know there are two cases to handle, and the compiler will tell you if you forget one.' },
+        { h: 'One equation per shape' },
         { p: 'You handle those cases by writing one equation per shape of the input. This is pattern matching, and it replaces most of the branching you would write in another language.' },
         { sample: `greet :: Maybe String -> String
 greet Nothing     = "Hello, stranger."
@@ -50,6 +54,7 @@ greet (Just name) = "Hello, " ++ name ++ "."
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'Splitting on a condition' },
         { p: 'Pattern matching splits on the *shape* of a value. When you need to split on a condition instead, use guards — a stack of boolean tests read top to bottom, with otherwise as the catch-all.' },
         { sample: `classify :: Int -> String
 classify n
@@ -59,6 +64,7 @@ classify n
   | otherwise = "large"
 ` },
         { p: 'Guards belong to a single equation, so all four branches share the argument n. Order matters: the first guard that holds wins, which is why the n < 10 case does not have to say "and not negative".' },
+        { h: 'Naming part of a definition' },
         { p: 'The third piece is where, which names a sub-expression without lifting it to the top level. It is scoped to the equation above it and can see that equation\'s arguments, which makes it the natural home for the messy part of a definition.' },
         { sample: `describeYear :: Int -> String
 describeYear y
@@ -68,6 +74,9 @@ describeYear y
     leap = y \`rem\` 4 == 0 && (y \`rem\` 100 /= 0 || y \`rem\` 400 == 0)
 ` },
         { p: 'leap is visible to both guards and to the right-hand sides, and invisible outside describeYear. Note the backticks: they turn the two-argument function rem into an infix operator, so it reads like the arithmetic it is.' },
+        { tip: 'Worth knowing before the OCaml path: there is no where in OCaml at all, only a let ... in that must come before its use. Part of what makes where comfortable here is that its bindings are lazy — leap is never computed for an input that does not reach a guard needing it. A strict language cannot lift a binding out of a branch that way, so the same definition has to be arranged differently.' },
+
+        { h: 'Two ways to divide' },
         { p: 'MicroHs gives you two ways to divide, and they are not interchangeable. quot and rem truncate toward zero; div and mod round down, toward minus infinity.' },
         { sample: `truncated :: Int
 truncated = (-7) \`quot\` 2      -- -3
@@ -96,8 +105,10 @@ modulus = (-7) \`mod\` 2         --  1
     blurb: 'Base case, cons case, and carrying state in an argument.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'Two shapes, two equations' },
         { p: 'A Haskell list has exactly two shapes: the empty list, and one element in front of another list. Every list function you write is a pattern match on those two cases.' },
         { code: 'f []     = ...\nf (x:xs) = ...' },
+        { h: 'Undoing one layer of cons' },
         { p: 'The square brackets are punctuation. Underneath, a list is built from (:) — pronounced "cons" — and the pattern (x:xs) simply undoes one layer of it.' },
         { figure: `[1,2,3]   is really   1 : (2 : (3 : []))
 
@@ -113,6 +124,7 @@ matching (x:xs) against it:
 
 ...then x = 3, xs = [], and the
 next call matches the empty case.` },
+        { h: 'Writing the two cases' },
         { p: 'The empty case is the answer when there is nothing left. The cons case combines the first element with the answer for the rest. Write the empty case first and the cons case tends to fall out.' },
         { sample: `count :: Char -> String -> Int
 count _ []     = 0
@@ -122,6 +134,7 @@ count c (x:xs) = (if x == c then 1 else 0) + count c xs
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'Carrying state forward' },
         { p: 'count builds its answer on the way back out of the recursion: nothing is added up until the list bottoms out. The other style carries the answer forward in an extra argument, which is how you write anything that behaves like a running total or a stack.' },
         { sample: `depth :: String -> Int -> Int
 depth []     d = d
@@ -131,6 +144,7 @@ depth (c:cs) d
   | otherwise = depth cs d
 ` },
         { p: 'd is the state. Each step consumes one character and passes an updated d along; when the input runs out, the state is the answer. A bracket checker is this with a list in place of the number — push the opener, and on a closer check that the top of the stack is its partner.' },
+        { h: 'Check the library first' },
         { p: 'Before writing a recursive function, check whether the standard library already wrote it. Walking two lists in step is common enough to have a name.' },
         { sample: `differences :: String -> String -> [Bool]
 differences = zipWith (/=)
@@ -153,6 +167,7 @@ differences = zipWith (/=)
     blurb: 'Transform and select without writing the recursion.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'map' },
         { p: 'Most list recursion you would write by hand is one of two shapes: change every element, or keep some of them. Those have names, and using them says what you meant rather than how the loop went.' },
         { sample: `import Data.Char (toUpper)
 
@@ -160,6 +175,7 @@ shout :: String -> String
 shout = map toUpper
 ` },
         { p: 'Note there is no argument on the left. shout is defined as *being* the function map toUpper rather than as what it does to a string. This is point-free style, and it reads well when the definition really is just a pipeline.' },
+        { h: 'filter and comprehensions' },
         { p: 'filter keeps the elements satisfying a predicate. When you want to transform and select at once, a list comprehension does both, and is often the more readable of the two.' },
         { sample: `evensA :: [Int] -> [Int]
 evensA = filter even
@@ -178,6 +194,7 @@ letters s = [toLower c | c <- s, isAlpha c]
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'Cutting a string into words' },
         { p: 'One more tool, because two of the exercises need it and nothing so far provides it: cutting a string into words. words splits on whitespace and throws away the gaps, but it only knows about whitespace — punctuation is left stuck to the word.' },
         { p: 'The trick is to make the punctuation *be* whitespace first, with a comprehension, and let words do the rest.' },
         { sample: `import Data.Char (isAlpha)
@@ -186,6 +203,7 @@ wordsOf :: String -> [String]
 wordsOf s = words [if isAlpha c || c == '\\'' then c else ' ' | c <- s]
 ` },
         { p: 'Every character that is not a letter becomes a space, so hyphens and underscores split a word in two while apostrophes, kept deliberately, do not. words then collapses the runs of spaces, and empty pieces never survive.' },
+        { h: 'Once you have the words' },
         { p: 'Once a phrase is a list of words, taking one character from each is a map — and the first character of a word is head, which is safe here only because words never yields an empty one.' },
       ]},
 
@@ -201,6 +219,7 @@ wordsOf s = words [if isAlpha c || c == '\\'' then c else ' ' | c <- s]
     blurb: 'Collapsing a list to a single value — the one abstraction to internalise.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'One value out of a list' },
         { p: 'map and filter give you a list back. When you want *one* value out of a list — a sum, a maximum, a string, a count — that is a fold, and it is the most useful function in the language to have properly in your hands.' },
         { code: 'foldr :: (a -> b -> b) -> b -> [a] -> b' },
         { p: 'Read the three arguments as: how to combine one element with the answer for the rest, the answer for the empty list, and the list. Those are exactly the two equations you were writing by hand in the last lesson, handed over as arguments.' },
@@ -209,6 +228,7 @@ mySum = foldr (+) 0
 ` },
         { p: 'Combine with (+), start from 0. sum, product, length, and, or and concat are all this function with a different combining step and a different starting value.' },
         { p: 'maximum is the same shape with a piece missing: there is no number that is neutral for "the bigger of these two", so there is nothing to start from and an empty list has no answer at all. That variant is foldr1, and it rejects the empty list rather than inventing a result.' },
+        { h: 'Which way the nesting goes' },
         { p: 'foldr associates to the right, building its result from the end of the list backwards. foldl goes the other way, carrying an accumulator forward — the same shape as the depth function in the last lesson. When the combining operation is not symmetric the difference is visible, and you can exploit it.' },
         { figure: `foldr (+) 0 [1,2,3]
 
@@ -220,6 +240,7 @@ foldl (+) 0 [1,2,3]
     ((0 + 1) + 2) + 3
       ^ the starting value` },
         { p: 'Same numbers, opposite nesting. With (+) the answer is 6 either way, because addition does not care. With an operator that does care, the two give different results — and picking the one whose nesting matches the problem is usually easier than fighting the other into shape.' },
+        { h: 'Reverse, as a fold' },
         { sample: `myReverse :: [a] -> [a]
 myReverse = foldl (flip (:)) []
 ` },
@@ -227,11 +248,13 @@ myReverse = foldl (flip (:)) []
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'The best candidate so far' },
         { p: 'The accumulator does not have to be a number. It can be the best candidate so far, which turns a search into a fold.' },
         { sample: `longest :: [String] -> String
 longest = foldr pick ""
   where pick s best = if length s > length best then s else best
 ` },
+        { h: 'Scoring' },
         { p: 'A common variation is scoring: give each element a value, then add the values up. The per-element part is an ordinary function — usually guards over a table of cases — and the fold is what turns it into a total.' },
         { sample: `import Data.Char (toLower)
 
@@ -261,12 +284,14 @@ wordScore = foldr (\\c total -> vowelScore c + total) 0
     blurb: 'Making "this can fail" part of the type.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'What a total function is' },
         { p: 'A total function returns a sensible answer for every input its type allows. Where another language would throw, or return null, or return -1 and hope you check, Haskell changes the return type to say so.' },
         { sample: `safeDiv :: Int -> Int -> Maybe Int
 safeDiv _ 0 = Nothing
 safeDiv a b = Just (a \`quot\` b)
 ` },
         { p: 'The type now tells the truth about the function, and callers cannot use the result without deciding what to do about Nothing. That is the whole point: the failure case stops being something you might forget.' },
+        { h: 'The cost of combining two' },
         { p: 'The cost lands when you combine two of them, because you have to unwrap both. Written out longhand it is a nest of cases.' },
         { sample: `addMaybes :: Maybe Int -> Maybe Int -> Maybe Int
 addMaybes ma mb =
@@ -280,6 +305,7 @@ addMaybes ma mb =
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'Validate once, up front' },
         { p: 'Often you can avoid the nesting entirely by checking the precondition once, up front, and only then doing the work that cannot fail. When it applies this is much the clearer option.' },
         { sample: `allDigits :: String -> Maybe String
 allDigits s
@@ -288,6 +314,7 @@ allDigits s
 ` },
         { p: 'One guard, one traversal, no nesting. The backticked section (`elem` "0123456789") is a function still waiting for its first argument — a character — which is exactly what all wants to be handed.' },
         { p: 'That shape generalises: validate the whole input against a set of allowed characters, and everything after the guard can assume it is well-formed.' },
+        { h: 'Data.Maybe' },
         { p: 'Data.Maybe is there when you want it. fromMaybe supplies a default, and mapMaybe maps and drops the failures in one pass.' },
         { sample: `import Data.Maybe (fromMaybe, mapMaybe)
 
@@ -319,7 +346,10 @@ heads = mapMaybe firstOf
     blurb: 'sort, group, nub, lookup — and why there is no Data.Map here.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'No Data.Map here' },
         { p: 'This app runs on MicroHs, a Haskell subset, and it has no Data.Map and no Data.Set. That sounds like a hardship and mostly is not: for the sizes these problems deal in, a sorted list or a list of pairs is fine, and the code is often shorter.' },
+
+        { h: 'Canonical forms' },
         { p: 'The move to learn is reducing a value to a canonical form — a form where two things that should count as equal become literally equal — and then just using ==.' },
         { sample: `import Data.List (sort)
 
@@ -327,6 +357,7 @@ sameLetters :: String -> String -> Bool
 sameLetters a b = sort a == sort b
 ` },
         { p: 'Two words are anagrams exactly when their sorted letters match. Sorting throws away the ordering, which is precisely the information that should not matter.' },
+        { h: 'group, and what sorting first buys' },
         { p: 'group collects *adjacent* equal elements into sublists. That word does all the work: on its own group gives you runs, and after a sort it gives you a frequency table — the job you would otherwise reach for a Map to do.' },
         { figure: `            "mississippi"
   sort  →   "iiiimppssss"
@@ -350,6 +381,7 @@ frequencies s = runs (sort s)
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'Association lists' },
         { p: 'The other half of the missing-Map toolkit is the association list: a list of pairs, searched with lookup. It is linear rather than logarithmic, and on a table of a few dozen entries that is a distinction without a difference.' },
         { sample: `scoreOf :: Char -> Int
 scoreOf c =
@@ -377,6 +409,7 @@ scoreOf c =
     blurb: 'Describing a whole sequence, then taking only what you need.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'Nothing happens until it is demanded' },
         { p: 'Haskell does not evaluate anything until the answer is demanded. The practical consequence is that a list does not have to be finite: you can define all of something and let the consumer decide how much of it to look at.' },
         { sample: `naturals :: [Int]
 naturals = [1 ..]
@@ -393,6 +426,9 @@ firstFive = take 5 naturals
     stops
     4, 5, 6, …    never built at all` },
         { p: 'Nothing hangs, because nothing has been asked for yet. Definition and consumption are separate: naturals says what the sequence is, take says how much of it matters here.' },
+        { tip: 'This lesson has no counterpart in the OCaml path, because OCaml is strict: an expression runs when control reaches it, so an OCaml list is always fully built and [1 ..] has nothing to correspond to. The technique survives, but you have to ask for it — a separate Seq type whose elements are produced on demand, which is the last lesson over there.' },
+
+        { h: 'iterate' },
         { p: 'iterate is the workhorse: hand it a step function and a starting point, and it gives you the infinite list of repeated applications — x, f x, f (f x), and so on. Anything defined by "and then do that again" fits.' },
         { sample: `powers :: [Int]
 powers = iterate (* 2) 1
@@ -401,6 +437,7 @@ smallSquares :: [Int]
 smallSquares = takeWhile (< 100) (map (\\n -> n * n) [1 ..])
 ` },
         { p: 'powers is 1, 2, 4, 8, … indefinitely. smallSquares maps over an infinite list and stops when takeWhile sees its first failure — which is fine only because the squares are increasing, so a failure really does mean there are no more.' },
+        { h: 'Each item from the one before' },
         { p: 'The classic use is a sequence where each item is built from the one before it. A row of Pascal\'s triangle is the row above added to itself, shifted one place — which is a zipWith over two shifted copies of the same list.' },
         { figure: `row above          1   3   3   1
 
@@ -411,9 +448,11 @@ smallSquares = takeWhile (< 100) (map (\\n -> n * n) [1 ..])
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'The one shape that hangs' },
         { p: 'The one thing that will genuinely hang your iPad is asking for a fixed number of results from a filter over an infinite list, when there are not that many left to find.' },
         { code: 'take 5 (filter even primes)' },
         { p: 'take 5 waits for a fifth even prime. There is exactly one, so after finding 2 the search runs forever, testing bigger and bigger primes, with no output and no error. Nothing is wrong with the code — it is doing exactly what it was told.' },
+        { h: 'takeWhile instead' },
         { p: 'takeWhile over the same list stops on its own, because it gives up at the first element that fails rather than waiting for a count to be met. It is almost always what you actually meant.' },
         { code: 'length (takeWhile (< 100) primes)' },
         { tip: 'This is not hypothetical — it is the bug verify-problems.js was written to catch, found in an early version of the sieve tests. If a run never finishes, suspect this shape first.' },
@@ -431,7 +470,10 @@ smallSquares = takeWhile (< 100) (map (\\n -> n * n) [1 ..])
     blurb: 'Crossing between Char, Int and the bits underneath.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'Moving between representations' },
         { p: 'Several of these problems come down to moving between representations: a character and its code point, a number and its digits, an integer and the flags packed into it. Data.Char and Data.Bits cover all three, and MicroHs has both.' },
+
+        { h: 'Alphabet arithmetic' },
         { p: 'ord turns a Char into its Int code point and chr turns it back. Arithmetic relative to a base character is how you do anything alphabet-shaped.' },
         { figure: `ord maps letters to code points:
 
@@ -455,6 +497,7 @@ shift n c
 ` },
         { p: 'Two details are load-bearing. The guard is isAsciiLower, not isAlpha: an uppercase letter would pass isAlpha and then produce nonsense, because ord c - ord \'a\' assumes a lowercase base. And wrap adds 26 before the second rem, because rem keeps the sign of its left operand — without it, shifting backwards past \'a\' lands outside the alphabet.' },
         { p: 'Mirroring the alphabet instead of rotating it is the same manoeuvre with a subtraction: ord \'z\' - (ord c - ord \'a\') maps a to z, b to y, and needs no wrapping at all.' },
+        { h: 'Fixed-size groups' },
         { p: 'One more piece those ciphers need: cutting the output into fixed-size groups. There is no library function for it, and the recursion is three lines.' },
         { sample: `chunk :: Int -> [a] -> [[a]]
 chunk _ [] = []
@@ -468,6 +511,7 @@ grouped s = unwords (chunk 5 s)
       ]},
 
       { kind: 'read', blocks: [
+        { h: 'A number as its digits' },
         { p: 'For digits, the shortest honest route is via the decimal representation: show the number, then convert each character.' },
         { sample: `import Data.Char (digitToInt)
 
@@ -476,6 +520,7 @@ digitsOf n = map digitToInt (show n)
 ` },
         { p: 'Once you have [Int], length gives the digit count and a fold gives the total — everything an Armstrong number needs. Raising to a power is (^), which takes an integral exponent.' },
         { tip: 'This only behaves for non-negative numbers: show (-12) starts with a minus sign, and digitToInt rejects it at runtime rather than at compile time. Guard the negative case rather than debugging it later.' },
+        { h: 'An integer as a set of flags' },
         { p: 'When an integer is being used as a set of flags, testBit asks whether a given bit is set, counting from 0 at the least significant end. A comprehension over the bit positions turns the whole thing into a list.' },
         { sample: `import Data.Bits (testBit)
 
@@ -497,6 +542,7 @@ setFlags score = [i | i <- [0 .. 7], testBit score i]
     blurb: 'Two problems that are about the approach rather than a new piece of Haskell.',
     steps: [
       { kind: 'read', blocks: [
+        { h: 'What the last two problems are for' },
         { p: 'These last two do not teach you anything new about the language. Everything they need — guards, folds, comprehensions, assoc lists — you have already seen. What they ask for is picking the right shape of solution, which is the part that stays hard after the syntax stops being.' },
         { p: 'Each comes with a note on the pattern it wants. Read it, then look away and try to reconstruct why that shape fits before you start typing.' },
       ]},

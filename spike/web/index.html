@@ -74,6 +74,13 @@
   .blocks p, .aside p { margin: 0; }
   /* Selectors are on the block classes rather than on `.blocks`, so a block renders the same
      whether it lands in lesson prose or in an exercise aside. */
+  /* A subheading has to bind to the text below it rather than float between two paragraphs, so
+     it eats into the grid gap underneath and adds to the one above. */
+  h2.sub {
+    margin: .55rem 0 -.15rem; font-size: .95rem; font-weight: 650;
+    color: var(--ink); letter-spacing: .01em;
+  }
+  h2.sub:first-child { margin-top: 0; }
   pre.frag, pre.sample {
     white-space: pre-wrap; word-break: break-word; margin: 0;
     font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem; line-height: 1.5;
@@ -305,10 +312,14 @@ codeArea.addEventListener('input', onEdit);
 
 // --- prose rendering ---------------------------------------------------------
 // Blocks are built as DOM nodes with textContent, so lesson prose can never inject markup.
-// The five block types are documented in lessons.js; `sample` and `code` differ only in that
+// The six block types are documented in lessons.js; `sample` and `code` differ only in that
 // verify-lessons.js compiles the former.
-const BLOCK_TAG = { p: 'p', tip: 'p', code: 'pre', sample: 'pre', figure: 'pre' };
-const BLOCK_CLASS = { tip: 'tip', code: 'frag', sample: 'sample', figure: 'figure' };
+//
+// `h` is an h2 because the only heading above a block is the work view's <h1 id="title">. The
+// path view's h2 lesson titles are in a different view, hidden whenever prose is on screen.
+const BLOCK_TAG = { h: 'h2', p: 'p', tip: 'p', code: 'pre', sample: 'pre', figure: 'pre' };
+const BLOCK_CLASS = { h: 'sub', tip: 'tip', code: 'frag', sample: 'sample', figure: 'figure' };
+const PROSE_KINDS = new Set(['h', 'p', 'tip']);
 
 function renderBlocks(blocks, className = 'blocks') {
   const wrap = document.createElement('div');
@@ -320,7 +331,7 @@ function renderBlocks(blocks, className = 'blocks') {
     if (BLOCK_CLASS[kind]) el.className = BLOCK_CLASS[kind];
     // Snippets are authored with a trailing newline so the source reads cleanly; a <pre> would
     // render it as a blank last line.
-    el.textContent = kind === 'p' || kind === 'tip' ? block[kind] : block[kind].replace(/\n+$/, '');
+    el.textContent = PROSE_KINDS.has(kind) ? block[kind] : block[kind].replace(/\n+$/, '');
     wrap.append(el);
   }
   return wrap;
