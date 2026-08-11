@@ -2,12 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "spike",
+      "name": "haskell",
       "autoPort": true,
       "runtimeExecutable": "sh",
       "runtimeArgs": [
         "-c",
-        "exec python3 -m http.server \"$PORT\" --directory /Users/mk/projects/codingPractiseIOS/spike/web"
+        "exec python3 -m http.server \"$PORT\" --directory /Users/mk/projects/codingPractiseIOS/haskell/web"
       ],
       "port": 8791
     },

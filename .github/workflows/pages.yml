@@ -33,7 +33,7 @@ jobs:
       - name: Assemble both apps
         run: |
           mkdir -p _site/ocaml
-          cp -R spike/web/. _site/
+          cp -R haskell/web/. _site/
           cp -R ocaml/web/. _site/ocaml/
       - uses: actions/upload-pages-artifact@v3
         with:

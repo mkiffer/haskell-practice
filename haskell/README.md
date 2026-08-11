@@ -64,7 +64,7 @@ mode is synchronous, gives clean stdout, and needs no terminal emulator.
 
 | File | Purpose |
 |---|---|
-| `web/` | The actual spike — open this on the iPad |
+| `web/` | The app itself — open this on the iPad |
 | `web/runner.html` | Sandbox for one run: fresh JS context + wasm, removed to kill runaway code |
 | `web/problems.js` | Problems as data (stub + `[name, expr, expected]` tests) → generated `Spec.hs` |
 | `web/lessons.js` | The teaching path: lessons as ordered steps, referencing problems by slug |

@@ -28,7 +28,7 @@ on the device.
 
 ## Why this is not just the Haskell app with different words
 
-The sibling app in `../spike/` runs MicroHs compiled to WebAssembly: a batch compiler with
+The sibling app in `../haskell/` runs MicroHs compiled to WebAssembly: a batch compiler with
 argv and a filesystem, so a run means writing `Solution.hs` and a hidden `Spec.hs` into a
 pseudo-FS and invoking a compiler on them.
 

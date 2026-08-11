@@ -16,8 +16,8 @@ unmodified from <https://microhs.org/web-mhs/>.
 
 `codemirror.js` is a build output, not a download: `../../editor/` bundles CodeMirror 6 together
 with this project's own editor setup (Haskell mode, theme, keymap, indentation) into one IIFE.
-Regenerate it with `npm install && npm run build` in `spike/editor/`; the source that goes with
-it is `spike/editor/src/editor.js`.
+Regenerate it with `npm install && npm run build` in `haskell/editor/`; the source that goes with
+it is `haskell/editor/src/editor.js`.
 
 - Project: <https://codemirror.net/>
 - CodeMirror 6 — `@codemirror/view` 6.43.8, `state` 6.7.1, `language` 6.12.4, `commands` 6.10.4,

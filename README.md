@@ -6,7 +6,7 @@ one idea.
 
 **→ [Haskell](https://mkiffer.github.io/haskell-practice/)** — 26 problems, 129 tests, nine
 lessons. The compiler is [MicroHs](https://github.com/augustss/MicroHs) built to WebAssembly;
-the whole app is 2.2 MB. See [spike/README.md](spike/README.md).
+the whole app is 2.2 MB. See [haskell/README.md](haskell/README.md).
 
 **→ [OCaml](https://mkiffer.github.io/haskell-practice/ocaml/)** — 30 problems, 183 tests, ten
 lessons, the first of which is an orientation for arriving from Haskell. The engine is an OCaml
@@ -34,7 +34,7 @@ Home Screen icon.
 ## Development
 
 ```bash
-cd spike   # or: cd ocaml
+cd haskell   # or: cd ocaml
 node verify-problems.js   # every problem vs a reference solution — keep this green
 python3 -m http.server 8791 --directory web
 ```
