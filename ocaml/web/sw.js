@@ -6,7 +6,7 @@
 //
 // The cache name is deliberately unlike the Haskell app's: the two are separate apps served
 // from the same origin, and sharing a cache would have each one's activate delete the other's.
-const CACHE = 'ml-practice-v1';
+const CACHE = 'ml-practice-v2';
 const ASSETS = [
   './', './index.html', './problems.js', './lessons.js', './harness.js', './runner.html',
   './vendor/ocaml-toplevel.js', './vendor/codemirror.js',

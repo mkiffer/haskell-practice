@@ -24,7 +24,8 @@
     -webkit-text-size-adjust: 100%;
   }
   header {
-    display: flex; gap: .75rem; align-items: center; padding: .6rem .9rem;
+    display: flex; gap: .75rem; align-items: center;
+    padding: calc(.6rem + env(safe-area-inset-top)) .9rem .6rem;
     border-bottom: 1px solid var(--line); background: var(--panel);
     position: sticky; top: 0; z-index: 10;
   }
